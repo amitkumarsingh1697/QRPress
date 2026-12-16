@@ -1,0 +1,671 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../models/qr_models.dart';
+import '../services/file_io.dart';
+import '../services/qr_payload_service.dart';
+import '../widgets/print_options_sheet.dart';
+import '../widgets/qr_preview_widget.dart';
+
+const _foregroundPresets = <(String, Color)>[
+  ('Black', Color(0xFF000000)),
+  ('Navy', Color(0xFF0B2C4A)),
+  ('Forest', Color(0xFF14532D)),
+  ('Maroon', Color(0xFF7F1D1D)),
+  ('Purple', Color(0xFF4C1D95)),
+  ('Teal dark', Color(0xFF134E4A)),
+];
+
+const _backgroundPresets = <(String, Color)>[
+  ('White', Color(0xFFFFFFFF)),
+  ('Cream', Color(0xFFFFF8E7)),
+  ('Mist blue', Color(0xFFE8F0FE)),
+  ('Pale grey', Color(0xFFF3F4F6)),
+  ('Mint', Color(0xFFE6F4EA)),
+  ('Blush', Color(0xFFFCE8E9)),
+];
+
+/// Screen 1: pick a content type, fill the form, style the code, export or
+/// print it.
+class CreateQrScreen extends StatefulWidget {
+  const CreateQrScreen({
+    super.key,
+    required this.onSaveEntry,
+    this.reloadNotifier,
+  });
+
+  /// Persists a history entry (owned by [HomeScreen]).
+  final Future<void> Function(QrEntry entry) onSaveEntry;
+
+  /// Set by the History tab to re-open an entry in this form.
+  final ValueNotifier<QrEntry?>? reloadNotifier;
+
+  @override
+  State<CreateQrScreen> createState() => _CreateQrScreenState();
+}
+
+class _CreateQrScreenState extends State<CreateQrScreen> {
+  QrContentType _type = QrContentType.url;
+  QrErrorLevel _errorLevel = QrErrorLevel.m;
+  Color _fg = const Color(0xFF000000);
+  Color _bg = const Color(0xFFFFFFFF);
+  int _exportSize = 1024;
+  bool _wifiHidden = false;
+
+  Uint8List? _logoBytes;
+  String? _logoPath;
+
+  final _outerKey = GlobalKey();
+  final _innerKey = GlobalKey();
+
+  // Form controllers.
+  final _textCtrl = TextEditingController();
+  final _urlCtrl = TextEditingController();
+  final _ssidCtrl = TextEditingController();
+  final _wifiPassCtrl = TextEditingController();
+  final _nameCtrl = TextEditingController();
+  final _orgCtrl = TextEditingController();
+  final _contactPhoneCtrl = TextEditingController();
+  final _contactEmailCtrl = TextEditingController();
+  final _websiteCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  final _smsPhoneCtrl = TextEditingController();
+  final _smsMsgCtrl = TextEditingController();
+  final _emailCtrl = TextEditingController();
+  final _subjectCtrl = TextEditingController();
+  final _bodyCtrl = TextEditingController();
+  final _captionCtrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.reloadNotifier?.addListener(_onReloadRequested);
+  }
+
+  void _onReloadRequested() {
+    final entry = widget.reloadNotifier?.value;
+    if (entry != null) _applyEntry(entry);
+  }
+
+  @override
+  void dispose() {
+    widget.reloadNotifier?.removeListener(_onReloadRequested);
+    for (final c in [
+      _textCtrl, _urlCtrl, _ssidCtrl, _wifiPassCtrl, _nameCtrl, _orgCtrl,
+      _contactPhoneCtrl, _contactEmailCtrl, _websiteCtrl, _phoneCtrl,
+      _smsPhoneCtrl, _smsMsgCtrl, _emailCtrl, _subjectCtrl, _bodyCtrl,
+      _captionCtrl,
+    ]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  // ------------------------------------------------------------- form helpers
+
+  Map<String, String> _fields() {
+    switch (_type) {
+      case QrContentType.text:
+        return {'text': _textCtrl.text};
+      case QrContentType.url:
+        return {'url': _urlCtrl.text};
+      case QrContentType.wifi:
+        return {
+          'ssid': _ssidCtrl.text,
+          'password': _wifiPassCtrl.text,
+          'hidden': '$_wifiHidden',
+        };
+      case QrContentType.contact:
+        return {
+          'name': _nameCtrl.text,
+          'org': _orgCtrl.text,
+          'phone': _contactPhoneCtrl.text,
+          'email': _contactEmailCtrl.text,
+          'website': _websiteCtrl.text,
+        };
+      case QrContentType.phone:
+        return {'phone': _phoneCtrl.text};
+      case QrContentType.sms:
+        return {'phone': _smsPhoneCtrl.text, 'message': _smsMsgCtrl.text};
+      case QrContentType.email:
+        return {
+          'email': _emailCtrl.text,
+          'subject': _subjectCtrl.text,
+          'body': _bodyCtrl.text,
+        };
+    }
+  }
+
+  String get _payload => QrPayloadService.buildPayload(_type, _fields());
+
+  void _applyEntry(QrEntry entry) {
+    final f = entry.fields;
+    void set(TextEditingController c, String key) =>
+        c.text = f[key] ?? (key == 'text' ? entry.payload : '');
+
+    setState(() {
+      _type = entry.type;
+      _fg = Color(entry.foregroundColor);
+      _bg = Color(entry.backgroundColor);
+      _errorLevel = entry.errorLevel;
+      _wifiHidden = f['hidden'] == 'true';
+      _captionCtrl.text = entry.caption;
+      set(_textCtrl, 'text');
+      set(_urlCtrl, 'url');
+      set(_ssidCtrl, 'ssid');
+      _wifiPassCtrl.text = f['password'] ?? '';
+      set(_nameCtrl, 'name');
+      set(_orgCtrl, 'org');
+      set(_contactPhoneCtrl, 'phone');
+      set(_contactEmailCtrl, 'email');
+      set(_websiteCtrl, 'website');
+      set(_phoneCtrl, 'phone');
+      set(_smsPhoneCtrl, 'phone');
+      set(_smsMsgCtrl, 'message');
+      set(_emailCtrl, 'email');
+      set(_subjectCtrl, 'subject');
+      set(_bodyCtrl, 'body');
+      _logoPath = entry.logoPath;
+      _logoBytes = readFileBytes(entry.logoPath);
+    });
+  }
+
+  bool _validateOrWarn() {
+    final error = QrPayloadService.validate(_type, _fields());
+    if (error != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
+      return false;
+    }
+    return true;
+  }
+
+  Future<Uint8List?> _capture(GlobalKey key) async {
+    final boundary = key.currentContext?.findRenderObject()
+        as RenderRepaintBoundary?;
+    if (boundary == null || boundary.debugNeedsPaint) return null;
+    final width = boundary.size.width;
+    final pixelRatio =
+        width <= 0 ? 3.0 : (_exportSize / width).clamp(1.0, 8.0);
+    final image = await boundary.toImage(pixelRatio: pixelRatio);
+    final byteData =
+        await image.toByteData(format: ui.ImageByteFormat.png);
+    return byteData?.buffer.asUint8List();
+  }
+
+  Future<void> _saveToHistory() async {
+    final entry = QrEntry(
+      id: QrEntry.newId(),
+      type: _type,
+      payload: _payload,
+      fields: _fields(),
+      caption: _captionCtrl.text.trim(),
+      foregroundColor: _fg.toARGB32(),
+      backgroundColor: _bg.toARGB32(),
+      errorLevel: _errorLevel,
+      createdAt: DateTime.now(),
+      logoPath: _logoPath,
+    );
+    await widget.onSaveEntry(entry);
+  }
+
+  Future<void> _pickLogo() async {
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 90,
+    );
+    if (picked == null || !mounted) return;
+    final bytes = await picked.readAsBytes();
+    // Persist a copy in app documents so history entries keep working.
+    final savedPath = await saveLogoCopy(bytes);
+    if (!mounted) return;
+    setState(() {
+      _logoBytes = bytes;
+      _logoPath = savedPath;
+      // A centre logo covers modules: use the strongest correction.
+      _errorLevel = QrErrorLevel.h;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+          content: Text('Logo added — error correction set to H (30%).')),
+    );
+  }
+
+  Future<void> _onPrint() async {
+    if (!_validateOrWarn()) return;
+    final systemBytes = await _capture(_innerKey);
+    final thermalBytes = await _capture(_outerKey);
+    if (systemBytes == null || thermalBytes == null || !mounted) return;
+    await _saveToHistory();
+    if (!mounted) return;
+    await showPrintOptions(
+      context: context,
+      systemPngBytes: systemBytes,
+      thermalPngBytes: thermalBytes,
+      caption: _captionCtrl.text.trim(),
+      payload: _payload,
+    );
+  }
+
+  Future<void> _onSavePng() async {
+    if (!_validateOrWarn()) return;
+    final bytes = await _capture(_outerKey);
+    if (bytes == null || !mounted) return;
+    await _saveToHistory();
+
+    final savedToGallery = await saveToGallery(
+      bytes,
+      'qr_${DateTime.now().millisecondsSinceEpoch}',
+    );
+    String message;
+    if (savedToGallery) {
+      message = 'Saved to your photo gallery.';
+    } else {
+      final path = await writeTempPng(bytes);
+      message = path != null
+          ? 'QR image saved to: $path'
+          : 'QR image ready — use Share to save it.';
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 4)),
+    );
+  }
+
+  Future<void> _onShare() async {
+    if (!_validateOrWarn()) return;
+    final bytes = await _capture(_outerKey);
+    if (bytes == null) return;
+    await _saveToHistory();
+    final path = await writeTempPng(bytes);
+    final xFile = path != null
+        ? XFile(path, mimeType: 'image/png')
+        : XFile.fromData(bytes, name: 'qr.png', mimeType: 'image/png');
+    await Share.shareXFiles(
+      [xFile],
+      subject: _captionCtrl.text.trim().isEmpty
+          ? 'QR code'
+          : _captionCtrl.text.trim(),
+    );
+  }
+
+  void _clearForm() {
+    setState(() {
+      for (final c in [
+        _textCtrl, _urlCtrl, _ssidCtrl, _wifiPassCtrl, _nameCtrl, _orgCtrl,
+        _contactPhoneCtrl, _contactEmailCtrl, _websiteCtrl, _phoneCtrl,
+        _smsPhoneCtrl, _smsMsgCtrl, _emailCtrl, _subjectCtrl, _bodyCtrl,
+        _captionCtrl,
+      ]) {
+        c.clear();
+      }
+      _logoBytes = null;
+      _logoPath = null;
+      _wifiHidden = false;
+    });
+  }
+
+  // -------------------------------------------------------------------- build
+
+  @override
+  Widget build(BuildContext context) {
+    final payload = _payload;
+    final goodContrast = hasGoodContrast(_fg, _bg);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('What should the QR code contain?',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final t in QrContentType.values)
+                ChoiceChip(
+                  avatar: Icon(t.icon, size: 16),
+                  label: Text(t.label),
+                  selected: _type == t,
+                  onSelected: (_) => setState(() => _type = t),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          ..._buildFields(context),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _captionCtrl,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              labelText: 'Caption (shown under the QR code)',
+              hintText: 'e.g. Scan me · Gate 2',
+              border: OutlineInputBorder(),
+              prefixIcon: Icon(Icons.label_outline),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Center(
+            child: Card(
+              elevation: 3,
+              clipBehavior: Clip.antiAlias,
+              child: QrPreviewCard(
+                outerKey: _outerKey,
+                innerKey: _innerKey,
+                payload: payload,
+                foregroundColor: _fg,
+                backgroundColor: _bg,
+                errorLevel: _errorLevel,
+                caption: _captionCtrl.text,
+                qrSize: 260,
+                logoImage:
+                    _logoBytes == null ? null : MemoryImage(_logoBytes!),
+              ),
+            ),
+          ),
+          if (payload.isNotEmpty && !goodContrast) ...[
+            const SizedBox(height: 8),
+            const Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.warning_amber, size: 16, color: Colors.orange),
+                SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    'Low contrast — this code may be hard to scan.',
+                    style: TextStyle(color: Colors.orange),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 16),
+          ExpansionTile(
+            title: const Text('Customise'),
+            subtitle: const Text('Colours, logo, error correction, size'),
+            childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            children: [
+              _colourRow('QR colour', _foregroundPresets, _fg,
+                  (c) => setState(() => _fg = c)),
+              const SizedBox(height: 12),
+              _colourRow('Background', _backgroundPresets, _bg,
+                  (c) => setState(() => _bg = c)),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<QrErrorLevel>(
+                      initialValue: _errorLevel,
+                      decoration: const InputDecoration(
+                        labelText: 'Error correction',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      items: [
+                        for (final e in QrErrorLevel.values)
+                          DropdownMenuItem(value: e, child: Text(e.label)),
+                      ],
+                      onChanged: (v) =>
+                          setState(() => _errorLevel = v ?? QrErrorLevel.m),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: DropdownButtonFormField<int>(
+                      initialValue: _exportSize,
+                      decoration: const InputDecoration(
+                        labelText: 'Image size',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 512, child: Text('512 px')),
+                        DropdownMenuItem(value: 1024, child: Text('1024 px')),
+                        DropdownMenuItem(
+                            value: 2048, child: Text('2048 px (print)')),
+                      ],
+                      onChanged: (v) => setState(() => _exportSize = v ?? 1024),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  if (_logoBytes != null) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.memory(_logoBytes!,
+                          width: 44, height: 44, fit: BoxFit.cover),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text('Logo embedded in centre')),
+                    IconButton(
+                      tooltip: 'Remove logo',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => setState(() {
+                        _logoBytes = null;
+                        _logoPath = null;
+                      }),
+                    ),
+                  ] else ...[
+                    OutlinedButton.icon(
+                      onPressed: _pickLogo,
+                      icon: const Icon(Icons.image),
+                      label: const Text('Add centre logo'),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        'A logo covers part of the code, so higher error '
+                        'correction is applied automatically.',
+                        style: TextStyle(fontSize: 12, color: Colors.grey),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: _onPrint,
+            icon: const Icon(Icons.print),
+            label: const Text('Print QR code'),
+            style: FilledButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _onSavePng,
+                  icon: const Icon(Icons.save_alt),
+                  label: const Text('Save PNG'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _onShare,
+                  icon: const Icon(Icons.share),
+                  label: const Text('Share'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: payload.isEmpty ? null : _saveToHistory,
+                  icon: const Icon(Icons.bookmark_add_outlined),
+                  label: const Text('Save'),
+                ),
+              ),
+            ],
+          ),
+          TextButton.icon(
+            onPressed: _clearForm,
+            icon: const Icon(Icons.clear),
+            label: const Text('Clear form'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _colourRow(
+    String label,
+    List<(String, Color)> presets,
+    Color selected,
+    ValueChanged<Color> onPick,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            for (final (name, color) in presets)
+              Tooltip(
+                message: name,
+                child: GestureDetector(
+                  onTap: () => onPick(color),
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: selected == color
+                            ? Theme.of(context).colorScheme.primary
+                            : Colors.black26,
+                        width: selected == color ? 3 : 1,
+                      ),
+                    ),
+                    child: selected == color
+                        ? Icon(Icons.check,
+                            size: 18,
+                            color: color.computeLuminance() > 0.5
+                                ? Colors.black
+                                : Colors.white)
+                        : null,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _buildFields(BuildContext context) {
+    Widget field(
+      TextEditingController c, {
+      required String label,
+      String? hint,
+      IconData? icon,
+      TextInputType? keyboard,
+      int maxLines = 1,
+    }) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: TextField(
+          controller: c,
+          keyboardType: keyboard,
+          maxLines: maxLines,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            labelText: label,
+            hintText: hint,
+            prefixIcon: icon == null ? null : Icon(icon),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+      );
+    }
+
+    switch (_type) {
+      case QrContentType.text:
+        return [
+          field(_textCtrl,
+              label: 'Text', hint: 'Any text or message…', icon: Icons.text_fields, maxLines: 3),
+        ];
+      case QrContentType.url:
+        return [
+          field(_urlCtrl,
+              label: 'Web address',
+              hint: 'example.com/page',
+              icon: Icons.link,
+              keyboard: TextInputType.url),
+        ];
+      case QrContentType.wifi:
+        return [
+          field(_ssidCtrl,
+              label: 'Network name (SSID)',
+              hint: 'MyHomeWiFi',
+              icon: Icons.wifi),
+          field(_wifiPassCtrl,
+              label: 'Password (leave empty for open networks)',
+              icon: Icons.lock_outline,
+              keyboard: TextInputType.visiblePassword),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Hidden network'),
+            value: _wifiHidden,
+            onChanged: (v) => setState(() => _wifiHidden = v),
+          ),
+        ];
+      case QrContentType.contact:
+        return [
+          field(_nameCtrl, label: 'Full name', icon: Icons.person),
+          field(_orgCtrl, label: 'Organisation', icon: Icons.business),
+          field(_contactPhoneCtrl,
+              label: 'Phone', icon: Icons.phone, keyboard: TextInputType.phone),
+          field(_contactEmailCtrl,
+              label: 'Email', icon: Icons.email, keyboard: TextInputType.emailAddress),
+          field(_websiteCtrl,
+              label: 'Website', icon: Icons.language, keyboard: TextInputType.url),
+        ];
+      case QrContentType.phone:
+        return [
+          field(_phoneCtrl,
+              label: 'Phone number',
+              hint: '+91 98XXX XXXXX',
+              icon: Icons.phone,
+              keyboard: TextInputType.phone),
+        ];
+      case QrContentType.sms:
+        return [
+          field(_smsPhoneCtrl,
+              label: 'Phone number',
+              icon: Icons.phone,
+              keyboard: TextInputType.phone),
+          field(_smsMsgCtrl,
+              label: 'Message (optional)',
+              icon: Icons.sms,
+              maxLines: 3),
+        ];
+      case QrContentType.email:
+        return [
+          field(_emailCtrl,
+              label: 'Email address',
+              icon: Icons.email,
+              keyboard: TextInputType.emailAddress),
+          field(_subjectCtrl, label: 'Subject (optional)'),
+          field(_bodyCtrl,
+              label: 'Message (optional)', maxLines: 3),
+        ];
+    }
+  }
+}
