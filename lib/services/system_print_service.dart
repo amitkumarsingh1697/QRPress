@@ -155,4 +155,138 @@ class SystemPrintService {
     }
     return doc.save();
   }
+
+  /// Print a whole batch (retail label run) through the system dialog.
+  static Future<void> printBatchViaSystem({
+    required List<({Uint8List pngBytes, String caption, String payload})>
+        items,
+    required PdfPageFormat format,
+    required PrintLayout layout,
+  }) async {
+    await Printing.layoutPdf(
+      name: 'QRPress batch labels (${items.length})',
+      onLayout: (_) async => buildBatchPdfBytes(
+        items: items,
+        format: format,
+        layout: layout,
+      ),
+    );
+  }
+
+  /// Build a multi-page PDF: one large QR per page, or grid label sheets
+  /// chunked across as many pages as the batch needs.
+  static Future<Uint8List> buildBatchPdfBytes({
+    required List<({Uint8List pngBytes, String caption, String payload})>
+        items,
+    required PdfPageFormat format,
+    required PrintLayout layout,
+  }) async {
+    final doc = pw.Document(title: 'QRPress batch labels', author: 'QRPress');
+
+    if (layout == PrintLayout.single) {
+      for (final item in items) {
+        doc.addPage(
+          pw.Page(
+            pageFormat: format,
+            margin: pw.EdgeInsets.all(18 * PdfPageFormat.mm),
+            build: (_) {
+              final qrSize = math.min(
+                format.availableWidth * 0.72,
+                format.availableHeight * 0.62,
+              );
+              return pw.Column(
+                mainAxisAlignment: pw.MainAxisAlignment.center,
+                crossAxisAlignment: pw.CrossAxisAlignment.center,
+                children: [
+                  pw.Image(pw.MemoryImage(item.pngBytes),
+                      width: qrSize, height: qrSize),
+                  if (item.caption.trim().isNotEmpty) ...[
+                    pw.SizedBox(height: 6 * PdfPageFormat.mm),
+                    pw.Text(
+                      item.caption.trim(),
+                      textAlign: pw.TextAlign.center,
+                      style: pw.TextStyle(
+                        fontSize: 16,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
+        );
+      }
+      return doc.save();
+    }
+
+    final cols = layout.columns;
+    final rows = layout.rows;
+    final perPage = cols * rows;
+    final margin = 10 * PdfPageFormat.mm;
+    final cellW = (format.availableWidth - margin * 2) / cols;
+    final cellH = (format.availableHeight - margin * 2) / rows;
+    final qrSize = math.min(cellW, cellH) * 0.70;
+
+    for (var start = 0; start < items.length; start += perPage) {
+      final pageItems =
+          items.sublist(start, math.min(start + perPage, items.length));
+      doc.addPage(
+        pw.Page(
+          pageFormat: format,
+          margin: pw.EdgeInsets.all(margin),
+          build: (_) => pw.Column(
+            children: [
+              for (var r = 0; r < rows; r++)
+                pw.Row(
+                  children: [
+                    for (var c = 0; c < cols; c++)
+                      pw.Container(
+                        width: cellW,
+                        height: cellH,
+                        padding:
+                            pw.EdgeInsets.all(2 * PdfPageFormat.mm),
+                        decoration: pw.BoxDecoration(
+                          border: pw.Border.all(
+                            color: PdfColors.grey400,
+                            width: 0.5,
+                          ),
+                        ),
+                        child: () {
+                          final idx = r * cols + c;
+                          if (idx >= pageItems.length) {
+                            return pw.SizedBox();
+                          }
+                          final item = pageItems[idx];
+                          return pw.Column(
+                            mainAxisAlignment: pw.MainAxisAlignment.center,
+                            crossAxisAlignment: pw.CrossAxisAlignment.center,
+                            children: [
+                              pw.Image(pw.MemoryImage(item.pngBytes),
+                                  width: qrSize, height: qrSize),
+                              if (item.caption.trim().isNotEmpty) ...[
+                                pw.SizedBox(height: 2 * PdfPageFormat.mm),
+                                pw.Text(
+                                  item.caption.trim(),
+                                  maxLines: 2,
+                                  textAlign: pw.TextAlign.center,
+                                  style: pw.TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: pw.FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          );
+                        }(),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+    return doc.save();
+  }
 }

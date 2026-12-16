@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../models/qr_models.dart';
+import '../services/saas_store.dart';
 import '../services/storage_service.dart';
+import 'batch_screen.dart';
 import 'create_qr_screen.dart';
+import 'dashboard_screen.dart';
 import 'history_screen.dart';
-import 'printers_screen.dart';
+import 'workspace_screen.dart';
 
-/// App shell: three tabs — Create, History, Printers.
+/// App shell (SaaS edition): Create · Batch · History · Dashboard ·
+/// Workspace. All tabs are scoped to the active workspace.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -15,6 +19,8 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final _store = SaaSStore.instance;
+
   int _index = 0;
   List<QrEntry> _history = const [];
   final ValueNotifier<QrEntry?> _reloadNotifier = ValueNotifier<QrEntry?>(null);
@@ -22,22 +28,51 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _loadHistory();
+    _store.addListener(_onStoreChanged);
+    _init();
   }
 
-  Future<void> _loadHistory() async {
+  void _onStoreChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _init() async {
+    await _store.init();
     final entries = await StorageService.loadHistory();
     if (!mounted) return;
+    // One-time migration of pre-SaaS history into usage analytics.
+    _store.importHistoryEvents(entries);
     setState(() => _history = entries);
   }
 
+  List<QrEntry> get _activeEntries => _history
+      .where((e) => e.workspaceId == _store.activeWorkspace.id)
+      .toList();
+
+  bool _sameAsset(QrEntry a, QrEntry b) =>
+      a.workspaceId == b.workspaceId &&
+      a.payload == b.payload &&
+      a.caption == b.caption;
+
   Future<void> _saveEntry(QrEntry entry) async {
-    // De-duplicate identical payload + caption (e.g. print then share).
     final updated = [
       entry,
       for (final e in _history)
-        if (!(e.payload == entry.payload && e.caption == entry.caption)) e,
+        if (!_sameAsset(e, entry)) e,
     ];
+    setState(() => _history = updated);
+    await StorageService.saveHistory(updated);
+  }
+
+  Future<void> _saveEntries(List<QrEntry> entries) async {
+    var updated = _history;
+    for (final entry in entries) {
+      updated = [
+        entry,
+        for (final e in updated)
+          if (!_sameAsset(e, entry)) e,
+      ];
+    }
     setState(() => _history = updated);
     await StorageService.saveHistory(updated);
   }
@@ -55,20 +90,32 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _store.removeListener(_onStoreChanged);
     _reloadNotifier.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final ws = _store.isLoaded ? _store.activeWorkspace : null;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('QRPress'),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('QRPress'),
+            if (ws != null)
+              Text(
+                '${ws.name} · ${ws.plan.label}',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.normal),
+              ),
+          ],
+        ),
         actions: [
           IconButton(
-            tooltip: 'Printers',
-            icon: const Icon(Icons.print_outlined),
-            onPressed: () => setState(() => _index = 2),
+            tooltip: 'Switch workspace',
+            icon: const Icon(Icons.swap_horiz),
+            onPressed: () => showWorkspaceSwitcher(context),
           ),
         ],
       ),
@@ -79,12 +126,20 @@ class _HomeScreenState extends State<HomeScreen> {
             onSaveEntry: _saveEntry,
             reloadNotifier: _reloadNotifier,
           ),
+          BatchScreen(onSaveEntries: _saveEntries),
           HistoryScreen(
-            entries: _history,
+            entries: _activeEntries,
             onOpen: _openEntry,
             onDelete: _deleteEntry,
           ),
-          const PrintersScreen(),
+          DashboardScreen(
+            workspaceEntries: _activeEntries,
+            onOpenWorkspace: () => setState(() => _index = 4),
+          ),
+          WorkspaceScreen(
+            key: ValueKey(ws?.id ?? 'loading'),
+            workspaceEntries: _activeEntries,
+          ),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -97,14 +152,24 @@ class _HomeScreenState extends State<HomeScreen> {
             label: 'Create',
           ),
           NavigationDestination(
+            icon: Icon(Icons.layers_outlined),
+            selectedIcon: Icon(Icons.layers),
+            label: 'Batch',
+          ),
+          NavigationDestination(
             icon: Icon(Icons.history_outlined),
             selectedIcon: Icon(Icons.history),
             label: 'History',
           ),
           NavigationDestination(
-            icon: Icon(Icons.print_outlined),
-            selectedIcon: Icon(Icons.print),
-            label: 'Printers',
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard),
+            label: 'Insights',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.business_outlined),
+            selectedIcon: Icon(Icons.business),
+            label: 'Workspace',
           ),
         ],
       ),

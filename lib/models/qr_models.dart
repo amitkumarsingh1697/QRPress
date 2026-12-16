@@ -48,6 +48,7 @@ class QrEntry {
     required this.errorLevel,
     required this.createdAt,
     this.logoPath,
+    this.workspaceId = 'personal',
   });
 
   final String id;
@@ -66,6 +67,9 @@ class QrEntry {
   final DateTime createdAt;
   final String? logoPath;
 
+  /// SaaS tenant this code belongs to (see `saas_models.Workspace`).
+  final String workspaceId;
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'type': type.name,
@@ -77,6 +81,7 @@ class QrEntry {
         'errorLevel': errorLevel.name,
         'createdAt': createdAt.toIso8601String(),
         'logoPath': logoPath,
+        'workspaceId': workspaceId,
       };
 
   factory QrEntry.fromJson(Map<String, dynamic> json) {
@@ -100,6 +105,7 @@ class QrEntry {
       createdAt:
           DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
       logoPath: json['logoPath'] as String?,
+      workspaceId: json['workspaceId'] as String? ?? 'personal',
     );
   }
 

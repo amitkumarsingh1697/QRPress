@@ -7,10 +7,14 @@ import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../models/qr_models.dart';
+import '../models/saas_models.dart';
 import '../services/file_io.dart';
 import '../services/qr_payload_service.dart';
+import '../services/saas_store.dart';
+import '../services/template_service.dart';
 import '../widgets/print_options_sheet.dart';
 import '../widgets/qr_preview_widget.dart';
+import '../widgets/upgrade_dialog.dart';
 
 const _foregroundPresets = <(String, Color)>[
   ('Black', Color(0xFF000000)),
@@ -198,7 +202,84 @@ class _CreateQrScreenState extends State<CreateQrScreen> {
     return byteData?.buffer.asUint8List();
   }
 
-  Future<void> _saveToHistory() async {
+  void _setField(String key, String value) {
+    switch (key) {
+      case 'text':
+        _textCtrl.text = value;
+      case 'url':
+        _urlCtrl.text = value;
+      case 'ssid':
+        _ssidCtrl.text = value;
+      case 'password':
+        _wifiPassCtrl.text = value;
+      case 'hidden':
+        _wifiHidden = value == 'true';
+      case 'name':
+        _nameCtrl.text = value;
+      case 'org':
+        _orgCtrl.text = value;
+      case 'phone':
+        // Phone/SMS/contact share most controllers; set all phone-ish ones
+        // so switching type keeps the number visible.
+        _contactPhoneCtrl.text = value;
+        _phoneCtrl.text = value;
+        _smsPhoneCtrl.text = value;
+      case 'email':
+        _contactEmailCtrl.text = value;
+        _emailCtrl.text = value;
+      case 'website':
+        _websiteCtrl.text = value;
+      case 'message':
+        _smsMsgCtrl.text = value;
+      case 'subject':
+        _subjectCtrl.text = value;
+      case 'body':
+        _bodyCtrl.text = value;
+    }
+  }
+
+  Future<void> _applyTemplate(QrTemplate template) async {
+    final store = SaaSStore.instance;
+    if (template.requiredTier.index > store.activePlan.index) {
+      await showUpgradeDialog(context,
+          feature: '${template.name} template');
+      return;
+    }
+    setState(() {
+      _type = template.contentType;
+      _fg = template.foregroundColor;
+      _bg = template.backgroundColor;
+      _errorLevel = template.errorLevel;
+      _captionCtrl.text = template.caption;
+      template.fields.forEach(_setField);
+    });
+    store.recordEvent(
+      AnalyticsEventType.templateApplied,
+      metadata: {'template': template.id},
+    );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Text(
+                '${template.name} applied — replace the sample values.')),
+      );
+    }
+  }
+
+  /// Saves to workspace history + records usage. Returns false when the
+  /// workspace hit its monthly creation limit (upgrade dialog shown).
+  Future<bool> _saveToHistory() async {
+    final store = SaaSStore.instance;
+    if (!store.canCreateMore()) {
+      await showUpgradeDialog(
+        context,
+        feature: 'More QR codes',
+        detail: 'The ${store.activeWorkspace.name} workspace ('
+            '${store.activePlan.label} plan) reached its limit of '
+            '${store.activeLimits.monthlyCreations} QR codes this month.',
+      );
+      return false;
+    }
     final entry = QrEntry(
       id: QrEntry.newId(),
       type: _type,
@@ -210,11 +291,22 @@ class _CreateQrScreenState extends State<CreateQrScreen> {
       errorLevel: _errorLevel,
       createdAt: DateTime.now(),
       logoPath: _logoPath,
+      workspaceId: store.activeWorkspace.id,
     );
     await widget.onSaveEntry(entry);
+    store.recordEvent(
+      AnalyticsEventType.qrCreated,
+      metadata: {'type': _type.name, 'caption': entry.caption},
+    );
+    return true;
   }
 
   Future<void> _pickLogo() async {
+    final store = SaaSStore.instance;
+    if (!store.activeLimits.logoEmbedding) {
+      await showUpgradeDialog(context, feature: 'Logo embedding');
+      return;
+    }
     final picked = await ImagePicker().pickImage(
       source: ImageSource.gallery,
       imageQuality: 90,
@@ -241,7 +333,7 @@ class _CreateQrScreenState extends State<CreateQrScreen> {
     final systemBytes = await _capture(_innerKey);
     final thermalBytes = await _capture(_outerKey);
     if (systemBytes == null || thermalBytes == null || !mounted) return;
-    await _saveToHistory();
+    if (!await _saveToHistory()) return;
     if (!mounted) return;
     await showPrintOptions(
       context: context,
@@ -256,7 +348,7 @@ class _CreateQrScreenState extends State<CreateQrScreen> {
     if (!_validateOrWarn()) return;
     final bytes = await _capture(_outerKey);
     if (bytes == null || !mounted) return;
-    await _saveToHistory();
+    if (!await _saveToHistory()) return;
 
     final savedToGallery = await saveToGallery(
       bytes,
@@ -272,6 +364,7 @@ class _CreateQrScreenState extends State<CreateQrScreen> {
           : 'QR image ready — use Share to save it.';
     }
     if (!mounted) return;
+    SaaSStore.instance.recordEvent(AnalyticsEventType.pngSaved);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message), duration: const Duration(seconds: 4)),
     );
@@ -281,7 +374,7 @@ class _CreateQrScreenState extends State<CreateQrScreen> {
     if (!_validateOrWarn()) return;
     final bytes = await _capture(_outerKey);
     if (bytes == null) return;
-    await _saveToHistory();
+    if (!await _saveToHistory()) return;
     final path = await writeTempPng(bytes);
     final xFile = path != null
         ? XFile(path, mimeType: 'image/png')
@@ -292,6 +385,7 @@ class _CreateQrScreenState extends State<CreateQrScreen> {
           ? 'QR code'
           : _captionCtrl.text.trim(),
     );
+    SaaSStore.instance.recordEvent(AnalyticsEventType.qrShared);
   }
 
   void _clearForm() {
@@ -321,6 +415,8 @@ class _CreateQrScreenState extends State<CreateQrScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          ..._templateStrip(),
+          const SizedBox(height: 18),
           const Text('What should the QR code contain?',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
           const SizedBox(height: 10),
@@ -391,6 +487,24 @@ class _CreateQrScreenState extends State<CreateQrScreen> {
             subtitle: const Text('Colours, logo, error correction, size'),
             childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             children: [
+              if (SaaSStore.instance.activeLimits.brandProfile) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      final brand = SaaSStore.instance.activeBrand;
+                      setState(() {
+                        _fg = Color(brand.foregroundColor);
+                        _bg = Color(brand.backgroundColor);
+                      });
+                    },
+                    icon: const Icon(Icons.palette_outlined, size: 18),
+                    label: Text(
+                        'Apply brand colours (${SaaSStore.instance.activeWorkspace.name})'),
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
               _colourRow('QR colour', _foregroundPresets, _fg,
                   (c) => setState(() => _fg = c)),
               const SizedBox(height: 12),
@@ -457,8 +571,12 @@ class _CreateQrScreenState extends State<CreateQrScreen> {
                   ] else ...[
                     OutlinedButton.icon(
                       onPressed: _pickLogo,
-                      icon: const Icon(Icons.image),
-                      label: const Text('Add centre logo'),
+                      icon: Icon(SaaSStore.instance.activeLimits.logoEmbedding
+                          ? Icons.image
+                          : Icons.lock_outline),
+                      label: Text(SaaSStore.instance.activeLimits.logoEmbedding
+                          ? 'Add centre logo'
+                          : 'Centre logo (Pro)'),
                     ),
                     const SizedBox(width: 10),
                     const Expanded(
@@ -503,7 +621,11 @@ class _CreateQrScreenState extends State<CreateQrScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: payload.isEmpty ? null : _saveToHistory,
+                  onPressed: payload.isEmpty
+                      ? null
+                      : () async {
+                          await _saveToHistory();
+                        },
                   icon: const Icon(Icons.bookmark_add_outlined),
                   label: const Text('Save'),
                 ),
@@ -567,6 +689,81 @@ class _CreateQrScreenState extends State<CreateQrScreen> {
         ),
       ],
     );
+  }
+
+  /// Retail-first template picker shown above the content-type chips.
+  List<Widget> _templateStrip() {
+    final plan = SaaSStore.instance.activePlan;
+    return [
+      const Row(
+        children: [
+          Icon(Icons.dashboard_customize_outlined, size: 18),
+          SizedBox(width: 8),
+          Text('Start from a template',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        ],
+      ),
+      const SizedBox(height: 10),
+      SizedBox(
+        height: 104,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: TemplateService.templates.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 10),
+          itemBuilder: (context, index) {
+            final t = TemplateService.templates[index];
+            final locked = t.requiredTier.index > plan.index;
+            return SizedBox(
+              width: 168,
+              child: Card(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => _applyTemplate(t),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(t.icon,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .primary),
+                            const Spacer(),
+                            if (locked)
+                              const Icon(Icons.lock_outline, size: 16)
+                            else if (t.isPremium)
+                              const Chip(
+                                visualDensity: VisualDensity.compact,
+                                label: Text('PRO',
+                                    style: TextStyle(fontSize: 10)),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(t.name,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w600),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
+                        Text(
+                          t.description,
+                          style: const TextStyle(
+                              fontSize: 11, color: Colors.grey),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    ];
   }
 
   List<Widget> _buildFields(BuildContext context) {

@@ -15,6 +15,15 @@ colours, captions and a centre logo, then prints them on **almost any
 printer**: your phone's system/AirPrint printers, Bluetooth thermal label
 printers, or Wi-Fi network thermal printers.
 
+**New — QRPress SaaS (retail-first B2B edition):** multi-workspace tenants
+(per-store), team roles, per-workspace Free/Pro/Team plans with real
+entitlement gating, **batch label generation** (a whole product catalogue
+→ label sheet or thermal run), retail templates, brand profiles, a usage
+Insights dashboard, API keys + webhooks, workspace backup export — and a
+deploy-ready multi-tenant Supabase backend in [`backend/`](backend/README.md).
+See [`docs/SAAS_ARCHITECTURE.md`](docs/SAAS_ARCHITECTURE.md) and
+[`docs/PRICING.md`](docs/PRICING.md).
+
 <p align="center">
   <img src="docs/screenshots/01-create-qr.png" width="860" alt="QRPress create screen with a live QR preview">
 </p>
@@ -31,6 +40,13 @@ printers, or Wi-Fi network thermal printers.
 | **Print layouts** | One large QR, or grid sheets (2×2, 2×3, 3×4, 4×6) with cut guides for labels & handouts; paper sizes A4/A5/Letter/100×150 mm label/80 mm roll |
 | **Export** | Save PNG to the photo gallery, share via the system share sheet |
 | **History** | Every created/printed/shared code is saved locally — tap to re-edit or print again |
+| **SaaS workspaces** | Each store/branch is a workspace with its own assets, team, brand and usage; switch instantly from the app bar |
+| **Plans (Free/Pro/Team)** | Per-workspace tiers ($0/$12/$29) with enforced limits: monthly creations, batch size, seats, workspaces — upgrade flow built in |
+| **Batch labels** | Paste a catalogue list (`Caption \| payload` or CSV) → generate & save all labels → print as an A4 label sheet or sequential thermal labels |
+| **Templates & brand** | Retail templates (product label, shelf tag, hang tag, asset tag…) + saved brand colours applied in one tap; premium templates/badges gated by plan |
+| **Insights dashboard** | Real usage analytics from in-app events: creations this month vs plan, prints/shares/saves/batches, codes by type, recent activity, CSV export (Pro+) |
+| **Team & roles** | Owner/admin/designer/printer/viewer members with seat limits and email invites |
+| **API & webhooks (Team)** | `qp_live_…` API keys, webhook URL + test events for POS/ERP automation |
 | **Printers tab** | Bluetooth scanning, remembered printer, Wi-Fi printer setup, one-tap test pages |
 | **UX** | Material 3, light + dark themes, works offline, no account needed |
 
@@ -39,7 +55,12 @@ printers, or Wi-Fi network thermal printers.
 | Create a QR code | Print options | Printer setup |
 | --- | --- | --- |
 | ![Create](docs/screenshots/01-create-qr.png) | ![Print options](docs/screenshots/02-print-options.png) | ![Printers](docs/screenshots/03-printers.png) |
-| Pick a type, type, done — preview updates live. | System, Bluetooth or Wi-Fi thermal printing with paper & layout choices. | Scan for BLE printers, save Wi-Fi printers, print test pages. |
+| Start from a retail template, preview updates live. | System, Bluetooth or Wi-Fi thermal printing with paper & layout choices. | Scan for BLE printers, save Wi-Fi printers, print test pages. |
+
+| Batch labels | Insights | Workspace, team & plans |
+| --- | --- | --- |
+| ![Batch](docs/screenshots/04-batch-labels.png) | ![Insights](docs/screenshots/05-insights.png) | ![Workspace](docs/screenshots/06-workspace.png) |
+| Paste a catalogue → hundreds of labels in one print job. | Plan usage + real print/create analytics per workspace. | Workspaces, brand, roles, subscriptions, API keys. |
 
 ## 🖨️ Supported printers
 
@@ -157,6 +178,34 @@ Tips for scannable prints: keep a quiet zone (the app adds one), print at
 1024/2048 px, raise error correction to **Q/H** for small or damaged
 prints, and avoid low-contrast colour pairs (the app warns you).
 
+### SaaS quick tour
+
+1. **Workspaces** — the subtitle under “QRPress” shows the active
+   workspace (e.g. *My Store · Free*). Tap the swap icon to switch or
+   create a workspace per store/branch (Workspace tab).
+2. **Plans** — Free (50 creations/mo, 25-row batches, 1 seat) → Pro
+   ($12/workspace/mo: logo embedding, premium templates, brand profiles,
+   1,000 creations, 500-row batches) → Team ($29: unlimited creations,
+   15 seats, API keys + webhooks). Locked features open the upgrade
+   dialog; the checkout is a demo seam for Stripe (see
+   [`docs/SAAS_ARCHITECTURE.md`](docs/SAAS_ARCHITECTURE.md)).
+3. **Batch** — paste `Caption | https://…` lines (or CSV) from your
+   catalogue, pick a label template/layout, then *Generate & save*,
+   *Print label sheet* (system printers) or *Thermal labels* (saved
+   Bluetooth/Wi-Fi printer, one label after another).
+4. **Templates & brand** — start from a retail template on Create;
+   save your brand colours in Workspace → Brand profile and apply them
+   in one tap under Customise.
+5. **Insights** — plan usage meter, prints/shares/batches, codes by type
+   and recent activity, all from real in-app usage events. Export CSV
+   on Pro+.
+6. **Team/API** — invite staff with roles (Workspace → Team); Team plans
+   can generate `qp_live_…` API keys and register a webhook URL.
+7. **Backend** — deploy `backend/supabase/schema.sql` (multi-tenant
+   Postgres + RLS) to go cloud-synced; steps in
+   [`backend/README.md`](backend/README.md). Pricing/GTM rationale:
+   [`docs/PRICING.md`](docs/PRICING.md).
+
 ---
 
 ## 🏗️ Project structure
@@ -164,26 +213,35 @@ prints, and avoid low-contrast colour pairs (the app warns you).
 ```
 lib/
   main.dart                      App entry, Material 3 theme (light/dark)
-  models/qr_models.dart          QrContentType, QrErrorLevel, QrEntry, PrintLayout, SavedPrinter
+  models/qr_models.dart          QrContentType, QrErrorLevel, QrEntry (+workspaceId), PrintLayout, SavedPrinter
+  models/saas_models.dart        PlanTier/limits, Workspace, roles, TeamMember, BrandProfile, analytics events, QrTemplate, ApiKeyRecord
   services/
     qr_payload_service.dart      Standard payload encoders + validation (Wi-Fi, vCard, SMSTO, tel:, mailto:)
     qr_render_service.dart       Widget-free QR → PNG rendering (history & test prints)
-    system_print_service.dart    PDF generation + native print dialog (any OS printer)
+    system_print_service.dart    PDF generation (single, grid sheets, batch) + native print dialog
     thermal_printer_service.dart ESC/POS raster builder, BLE printing, TCP printing
+    batch_service.dart           Catalogue-line parser + label-sheet chunking
+    template_service.dart        Retail-first template library (tier-gated)
+    saas_store.dart              Local-first SaaS store: workspaces/plans/team/brand/API keys/usage events
     tcp_print(+_io/_stub).dart   Conditional raw-socket printing (native only)
     file_io(+_io/_stub).dart     Conditional file/gallery helpers (native vs web)
     storage_service.dart         History + last-used printer (SharedPreferences)
   widgets/
     qr_preview_widget.dart       Live preview with nested capture boundaries, thumbnails
     print_options_sheet.dart     Print sheet: System / Bluetooth / Wi-Fi destinations
+    upgrade_dialog.dart          Paywall + demo-checkout dialogs (Stripe seam)
   screens/
-    home_screen.dart             Tab shell (Create · History · Printers)
-    create_qr_screen.dart        Form, customisation, export / share / print
-    history_screen.dart          Saved codes, reprint
+    home_screen.dart             Tab shell (Create · Batch · History · Insights · Workspace) + workspace switcher
+    create_qr_screen.dart        Templates, form, customisation, export / share / print (plan-gated)
+    batch_screen.dart            Batch label generation + sheet/thermal batch printing
+    history_screen.dart          Saved codes per workspace, reprint
+    dashboard_screen.dart        Usage meters, analytics, CSV export
+    workspace_screen.dart        Profile/brand, team invites, plans, API keys/webhooks, backup export
     printers_screen.dart         Printer discovery/setup + test pages
 android/  ios/  web/             Platform projects (permissions pre-configured)
-docs/screenshots/                README screenshots
-test/                            Payload + ESC/POS unit tests (16 tests)
+backend/supabase/schema.sql      Multi-tenant Postgres + RLS (deploy-ready SaaS backend)
+docs/                            SAAS_ARCHITECTURE.md · PRICING.md · screenshots/
+test/                            Payload, ESC/POS, batch, plans & SaaS-store tests (25 tests)
 ```
 
 ### How printing works
@@ -204,7 +262,7 @@ test/                            Payload + ESC/POS unit tests (16 tests)
 
 ```bash
 flutter analyze     # static checks
-flutter test        # 16 unit tests (payload encoders + ESC/POS builder)
+flutter test        # 25 unit tests (payloads, ESC/POS, batch parser, plans/store)
 flutter run -d chrome   # quick web preview while developing UI
 ```
 
@@ -219,8 +277,9 @@ flutter run -d chrome   # quick web preview while developing UI
 
 ## 🗺️ Roadmap ideas
 
-- QR scanner tab (scan → save to history → reprint)
-- Batch generation from CSV (many codes → one print job / label sheet)
+- Supabase Auth + cloud sync and real Stripe Checkout (schema & seams are in — see `docs/SAAS_ARCHITECTURE.md`)
+- Batch from a CSV *file* upload; Shopify/WooCommerce catalogue import → label run
+- QR scanner tab (scan a shelf label → open product/asset → reprint)
 - Cloud-printer presets and per-preset paper sizes
 - Home-screen widgets / share-sheet extension
 

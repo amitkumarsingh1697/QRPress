@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../models/qr_models.dart';
+import '../models/saas_models.dart';
+import '../services/saas_store.dart';
 import '../services/storage_service.dart';
 import '../services/system_print_service.dart';
 import '../services/thermal_printer_service.dart';
@@ -194,6 +196,10 @@ class _PrintOptionsSheetState extends State<PrintOptionsSheet> {
           );
           break;
       }
+      SaaSStore.instance.recordEvent(
+        AnalyticsEventType.qrPrinted,
+        metadata: {'destination': _destination.name},
+      );
       if (!mounted) return;
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
