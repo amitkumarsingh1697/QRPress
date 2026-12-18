@@ -127,10 +127,13 @@ class _AdminScreenState extends State<AdminScreen> {
               children: [
                 Icon(Icons.lock_outline, size: 40),
                 SizedBox(height: 12),
-                Text('Admin access required',
+                Text('Authorization required',
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                 SizedBox(height: 6),
-                Text('Sign in with an admin account to see the console.',
+                Text(
+                    'This area requires the admin role. Sign in with an '
+                    'administrator credential — the role is checked on '
+                    'every visit, not just at login.',
                     textAlign: TextAlign.center),
               ],
             ),

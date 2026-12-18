@@ -11,6 +11,7 @@ import '../services/saas_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/design_widgets.dart';
 import '../widgets/upgrade_dialog.dart';
+import 'admin_screen.dart';
 import 'printers_screen.dart';
 
 const _industries = ['Retail', 'Restaurant', 'Events', 'Logistics', 'Office', 'Other'];
@@ -141,9 +142,16 @@ Future<void> _createWorkspaceDialog(BuildContext context) async {
 /// printers and data export. State is keyed by workspace id from
 /// HomeScreen so controllers always match the active workspace.
 class WorkspaceScreen extends StatefulWidget {
-  const WorkspaceScreen({super.key, required this.workspaceEntries});
+  const WorkspaceScreen({
+    super.key,
+    required this.workspaceEntries,
+    this.allEntries,
+  });
 
   final List<QrEntry> workspaceEntries;
+
+  /// Every workspace's entries (admin console aggregate views).
+  final List<QrEntry>? allEntries;
 
   @override
   State<WorkspaceScreen> createState() => _WorkspaceScreenState();
@@ -269,6 +277,44 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                         label: const Text('Sign out'),
                       ),
                     ],
+                  ),
+                );
+              },
+            ),
+            // RBAC-gated entry: rendered ONLY when the authenticated
+            // credential carries the admin role. Regular users never
+            // see it; AdminScreen re-checks the role on open.
+            ListenableBuilder(
+              listenable: _auth,
+              builder: (context, _) {
+                if (_auth.currentRole != AuthRole.admin) {
+                  return const SizedBox.shrink();
+                }
+                return Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: PremiumCard(
+                    gradientBorder: true,
+                    padding: const EdgeInsets.all(8),
+                    child: ListTile(
+                      leading: const GradientIconTile(
+                        icon: Icons.admin_panel_settings_outlined,
+                        gradient: AppColors.accentGradient,
+                        size: 46,
+                      ),
+                      title: const Text('Admin console',
+                          style: TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: const Text(
+                          'Users, Free vs Paid plans, workspaces & activity · Administrators only'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => AdminScreen(
+                            allEntries:
+                                widget.allEntries ?? widget.workspaceEntries,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 );
               },

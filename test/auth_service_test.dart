@@ -28,6 +28,8 @@ void main() {
 
       await auth.login(AppConfig.adminUsername, AppConfig.adminPassword);
       expect(auth.currentUser?.isAdmin, isTrue);
+      expect(auth.currentRole, AuthRole.admin);
+      expect(auth.currentUser?.canAccessAdminConsole, isTrue);
       expect(auth.currentUser?.planTier, PlanTier.team);
       // Admin login applies the Team plan to the active workspace.
       expect(store.activePlan, PlanTier.team);
@@ -51,6 +53,9 @@ void main() {
       );
       expect(auth.currentUser?.username, 'priya');
       expect(auth.currentUser?.isAdmin, isFalse);
+      expect(auth.currentRole, AuthRole.user);
+      expect(auth.currentUser?.canAccessAdminConsole, isFalse);
+      expect(auth.isAdmin, isFalse);
       expect(store.activePlan, PlanTier.free);
 
       await auth.logout();

@@ -10,6 +10,12 @@ import '../models/saas_models.dart';
 import 'app_config.dart';
 import 'saas_store.dart';
 
+/// Authorization roles. Authentication proves identity first (password /
+/// Supabase session); the role — derived server-side in production
+/// (`profiles.is_admin`, RLS-enforced), never from client-editable
+/// metadata — then decides what the user may access.
+enum AuthRole { admin, user }
+
 /// The signed-in user as the UI sees it (either auth backend).
 class AuthUser {
   const AuthUser({
@@ -35,6 +41,11 @@ class AuthUser {
   final DateTime? lastLoginAt;
 
   String get label => username ?? email;
+
+  /// Authorization role resolved from the authenticated credential.
+  AuthRole get role => isAdmin ? AuthRole.admin : AuthRole.user;
+
+  bool get canAccessAdminConsole => role == AuthRole.admin;
 }
 
 /// Device-local account record (demo mode; salted SHA-256, never plaintext).
@@ -127,7 +138,11 @@ class AuthService extends ChangeNotifier {
   AuthUser? _currentUser;
   AuthUser? get currentUser => _currentUser;
   bool get isLoggedIn => _currentUser != null;
-  bool get isAdmin => _currentUser?.isAdmin ?? false;
+
+  /// RBAC check used by every admin-gated surface. False unless the
+  /// authenticated credential carries the admin role.
+  bool get isAdmin => _currentUser?.role == AuthRole.admin;
+  AuthRole get currentRole => _currentUser?.role ?? AuthRole.user;
 
   List<_LocalAccount> _accounts = [];
   List<AuthUser> get localUsers =>

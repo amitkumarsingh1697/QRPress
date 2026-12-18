@@ -6,7 +6,6 @@ import '../services/auth_service.dart';
 import '../services/storage_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/design_widgets.dart';
-import 'admin_screen.dart';
 import 'batch_screen.dart';
 import 'create_qr_screen.dart';
 import 'dashboard_screen.dart';
@@ -33,6 +32,9 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _store.addListener(_onStoreChanged);
+    // Rebuild immediately when the credential/role changes (login,
+    // logout, promotion) so role-gated surfaces update without restart.
+    AuthService.instance.addListener(_onStoreChanged);
     _init();
   }
 
@@ -53,9 +55,10 @@ class _HomeScreenState extends State<HomeScreen> {
       .where((e) => e.workspaceId == _store.activeWorkspace.id)
       .toList();
 
-  bool get _isAdmin => AuthService.instance.currentUser?.isAdmin ?? false;
-  int get _adminIndex => 4;
-  int get _workspaceIndex => _isAdmin ? 5 : 4;
+  // NOTE: there is deliberately no Admin destination here. Admin access
+  // is an authorization decision made from the signed-in credential's
+  // role (see AuthService.isAdmin) — the console is reached only from
+  // the role-gated entry in Workspace, never from primary navigation.
 
   bool _sameAsset(QrEntry a, QrEntry b) =>
       a.workspaceId == b.workspaceId &&
@@ -99,6 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _store.removeListener(_onStoreChanged);
+    AuthService.instance.removeListener(_onStoreChanged);
     _reloadNotifier.dispose();
     super.dispose();
   }
@@ -113,12 +117,6 @@ class _HomeScreenState extends State<HomeScreen> {
           subtitle: ws == null ? null : '${ws.name} · ${ws.plan.label} plan',
         ),
         actions: [
-          if (_isAdmin)
-            IconButton(
-              tooltip: 'Admin console',
-              icon: const Icon(Icons.admin_panel_settings_outlined),
-              onPressed: () => setState(() => _index = _adminIndex),
-            ),
           IconButton(
             tooltip: 'Switch workspace',
             icon: const Icon(Icons.swap_horiz),
@@ -160,12 +158,12 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           DashboardScreen(
             workspaceEntries: _activeEntries,
-            onOpenWorkspace: () => setState(() => _index = _workspaceIndex),
+            onOpenWorkspace: () => setState(() => _index = 4),
           ),
-          if (_isAdmin) AdminScreen(allEntries: _history),
           WorkspaceScreen(
             key: ValueKey(ws?.id ?? 'loading'),
             workspaceEntries: _activeEntries,
+            allEntries: _history,
           ),
             ],
           ),
@@ -205,12 +203,6 @@ class _HomeScreenState extends State<HomeScreen> {
             selectedIcon: Icon(Icons.dashboard),
             label: 'Insights',
           ),
-          if (_isAdmin)
-            const NavigationDestination(
-              icon: Icon(Icons.admin_panel_settings_outlined),
-              selectedIcon: Icon(Icons.admin_panel_settings),
-              label: 'Admin',
-            ),
           const NavigationDestination(
             icon: Icon(Icons.business_outlined),
             selectedIcon: Icon(Icons.business),
