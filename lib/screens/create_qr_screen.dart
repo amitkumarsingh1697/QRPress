@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/qr_models.dart';
 import '../models/saas_models.dart';
@@ -12,9 +14,11 @@ import '../services/file_io.dart';
 import '../services/qr_payload_service.dart';
 import '../services/saas_store.dart';
 import '../services/template_service.dart';
+import '../theme/app_theme.dart';
 import '../widgets/design_widgets.dart';
 import '../widgets/print_options_sheet.dart';
 import '../widgets/qr_preview_widget.dart';
+import '../widgets/rich_color_picker.dart';
 import '../widgets/upgrade_dialog.dart';
 
 const _foregroundPresets = <(String, Color)>[
@@ -61,6 +65,8 @@ class _CreateQrScreenState extends State<CreateQrScreen> {
   Color _bg = const Color(0xFFFFFFFF);
   int _exportSize = 1024;
   bool _wifiHidden = false;
+  List<Color> _recentFg = [];
+  List<Color> _recentBg = [];
 
   Uint8List? _logoBytes;
   String? _logoPath;
@@ -90,6 +96,61 @@ class _CreateQrScreenState extends State<CreateQrScreen> {
   void initState() {
     super.initState();
     widget.reloadNotifier?.addListener(_onReloadRequested);
+    _loadRecents();
+  }
+
+  Future<void> _loadRecents() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      List<Color> decode(String key) {
+        final raw = prefs.getString(key);
+        if (raw == null) return [];
+        return (jsonDecode(raw) as List)
+            .map((v) => Color(v as int))
+            .toList();
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _recentFg = decode('recent_fg_colors');
+        _recentBg = decode('recent_bg_colors');
+      });
+    } catch (_) {
+      // Recent colours are a convenience only.
+    }
+  }
+
+  Future<void> _pushRecent(bool foreground, Color color) async {
+    final list = foreground ? _recentFg : _recentBg;
+    list.removeWhere((c) => c.toARGB32() == color.toARGB32());
+    list.insert(0, color);
+    if (list.length > 10) list.removeRange(10, list.length);
+    if (mounted) setState(() {});
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        foreground ? 'recent_fg_colors' : 'recent_bg_colors',
+        jsonEncode(list.map((c) => c.toARGB32()).toList()),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _openColorPicker({required bool foreground}) async {
+    final picked = await showRichColorPicker(
+      context,
+      title: foreground ? 'QR colour' : 'Background colour',
+      initialColor: foreground ? _fg : _bg,
+      contrastAgainst: foreground ? _bg : _fg,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (foreground) {
+        _fg = picked;
+      } else {
+        _bg = picked;
+      }
+    });
+    await _pushRecent(foreground, picked);
   }
 
   void _onReloadRequested() {
@@ -510,11 +571,23 @@ class _CreateQrScreenState extends State<CreateQrScreen> {
                 ),
                 const SizedBox(height: 14),
               ],
-              _colourRow('QR colour', _foregroundPresets, _fg,
-                  (c) => setState(() => _fg = c)),
-              const SizedBox(height: 12),
-              _colourRow('Background', _backgroundPresets, _bg,
-                  (c) => setState(() => _bg = c)),
+              _colorField(
+                label: 'QR colour',
+                current: _fg,
+                presets: _foregroundPresets,
+                recents: _recentFg,
+                onPick: (c) => setState(() => _fg = c),
+                onOpenPicker: () => _openColorPicker(foreground: true),
+              ),
+              const SizedBox(height: 18),
+              _colorField(
+                label: 'Background',
+                current: _bg,
+                presets: _backgroundPresets,
+                recents: _recentBg,
+                onPick: (c) => setState(() => _bg = c),
+                onOpenPicker: () => _openColorPicker(foreground: false),
+              ),
               const SizedBox(height: 16),
               Row(
                 children: [
@@ -644,51 +717,193 @@ class _CreateQrScreenState extends State<CreateQrScreen> {
     );
   }
 
-  Widget _colourRow(
-    String label,
-    List<(String, Color)> presets,
-    Color selected,
-    ValueChanged<Color> onPick,
-  ) {
+  /// Colour field: live preview tile (tap → rich picker), quick presets,
+  /// a rainbow "Custom" tile, and recently used custom colours.
+  Widget _colorField({
+    required String label,
+    required Color current,
+    required List<(String, Color)> presets,
+    required List<Color> recents,
+    required ValueChanged<Color> onPick,
+    required VoidCallback onOpenPicker,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final hex =
+        '#${current.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}';
+
+    Widget circle(Color color, double size, bool selected, VoidCallback tap,
+            {String? tooltip}) {
+      return Tooltip(
+        message: tooltip ?? '',
+        child: GestureDetector(
+          onTap: tap,
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: selected ? scheme.primary : scheme.outline,
+                width: selected ? 3 : 1.2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: color.withValues(alpha: 0.35),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: selected
+                ? Icon(Icons.check,
+                    size: size * 0.5,
+                    color: color.computeLuminance() > 0.5
+                        ? Colors.black
+                        : Colors.white)
+                : null,
+          ),
+        ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 10,
-          runSpacing: 8,
+        Row(
           children: [
-            for (final (name, color) in presets)
-              Tooltip(
-                message: name,
-                child: GestureDetector(
-                  onTap: () => onPick(color),
-                  child: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: selected == color
-                            ? Theme.of(context).colorScheme.primary
-                            : Colors.black26,
-                        width: selected == color ? 3 : 1,
+            Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+            const Spacer(),
+            Text(
+              hex,
+              style: TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 12,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Current-colour preview — tap to open the rich picker.
+            Tooltip(
+              message: 'Open colour picker',
+              child: GestureDetector(
+                onTap: onOpenPicker,
+                child: Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: current,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                        color: scheme.outline.withValues(alpha: 0.7)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: current.withValues(alpha: 0.40),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
                       ),
-                    ),
-                    child: selected == color
-                        ? Icon(Icons.check,
-                            size: 18,
-                            color: color.computeLuminance() > 0.5
-                                ? Colors.black
-                                : Colors.white)
-                        : null,
+                    ],
+                  ),
+                  child: Icon(
+                    Icons.color_lens_outlined,
+                    size: 22,
+                    color: current.computeLuminance() > 0.5
+                        ? Colors.black54
+                        : Colors.white70,
                   ),
                 ),
               ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Wrap(
+                spacing: 9,
+                runSpacing: 9,
+                children: [
+                  for (final (name, color) in presets)
+                    circle(color, 34, current == color, () => onPick(color),
+                        tooltip: name),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            // Rainbow custom-colour tile.
+            Tooltip(
+              message: 'Custom colour',
+              child: GestureDetector(
+                onTap: onOpenPicker,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        gradient: const SweepGradient(
+                          colors: [
+                            Color(0xFFFF6A5C),
+                            Color(0xFFFFB020),
+                            Color(0xFF2EC4A6),
+                            Color(0xFF2F80ED),
+                            Color(0xFF6C4CF1),
+                            Color(0xFFFF6A5C),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.iris.withValues(alpha: 0.35),
+                            blurRadius: 14,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: const Icon(Icons.palette,
+                          color: Colors.white, size: 24),
+                    ),
+                    const SizedBox(height: 5),
+                    const Text('Custom',
+                        style: TextStyle(
+                            fontSize: 11, fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
+        if (recents.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: Text('Recent',
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurfaceVariant)),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final color in recents)
+                      circle(color, 27, current == color, () => onPick(color),
+                          tooltip: '#${color.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
