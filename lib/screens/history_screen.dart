@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/qr_models.dart';
 import '../services/file_io.dart';
 import '../services/qr_render_service.dart';
+import '../widgets/design_widgets.dart';
 import '../widgets/print_options_sheet.dart';
 import '../widgets/qr_preview_widget.dart';
 
@@ -58,7 +59,7 @@ class HistoryScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.history, size: 64, color: Colors.black26),
+              QrPressLogo(size: 72),
               SizedBox(height: 16),
               Text(
                 'No QR codes yet',

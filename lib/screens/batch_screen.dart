@@ -11,6 +11,7 @@ import '../services/storage_service.dart';
 import '../services/system_print_service.dart';
 import '../services/thermal_printer_service.dart';
 import '../services/template_service.dart';
+import '../widgets/design_widgets.dart';
 import '../widgets/upgrade_dialog.dart';
 
 /// Batch label generation for retail: paste/upload a list, preview every
@@ -312,10 +313,10 @@ class _BatchScreenState extends State<BatchScreen> {
                 Text(_busyLabel ?? 'Working…'),
                 const SizedBox(height: 12),
               ],
-              FilledButton.icon(
+              GradientButton(
+                label: 'Generate & save labels',
+                icon: Icons.qr_code_2,
                 onPressed: _busy ? null : _generateLabelsOnly,
-                icon: const Icon(Icons.qr_code_2),
-                label: const Text('Generate & save labels'),
               ),
               const SizedBox(height: 10),
               Row(

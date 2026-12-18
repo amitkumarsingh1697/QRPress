@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import '../models/qr_models.dart';
 import '../models/saas_models.dart';
 import '../services/saas_store.dart';
+import '../widgets/design_widgets.dart';
 import '../widgets/upgrade_dialog.dart';
 
 /// SaaS dashboard for the active workspace: plan usage, print/create
@@ -49,13 +50,9 @@ class DashboardScreen extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        CircleAvatar(
-                          backgroundColor:
-                              Color(store.activeBrand.primaryColor),
-                          child: Text(
-                            ws.name.isEmpty ? 'Q' : ws.name[0].toUpperCase(),
-                            style: const TextStyle(color: Colors.white),
-                          ),
+                        const GradientIconTile(
+                          icon: Icons.storefront_outlined,
+                          size: 50,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -88,12 +85,24 @@ class DashboardScreen extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 6),
-                    LinearProgressIndicator(
-                      value: creationsUnlimited
-                          ? null
-                          : (creations / limits.monthlyCreations)
-                              .clamp(0.0, 1.0)
-                              .toDouble(),
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(
+                        begin: 0,
+                        end: creationsUnlimited
+                            ? 0.0
+                            : (creations / limits.monthlyCreations)
+                                .clamp(0.0, 1.0)
+                                .toDouble(),
+                      ),
+                      duration: const Duration(milliseconds: 800),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, t, _) => ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: LinearProgressIndicator(
+                          value: creationsUnlimited ? null : t,
+                          minHeight: 8,
+                        ),
+                      ),
                     ),
                     if (!creationsUnlimited &&
                         creations >= limits.monthlyCreations) ...[
@@ -243,20 +252,22 @@ class DashboardScreen extends StatelessWidget {
           crossAxisSpacing: 10,
           childAspectRatio: aspect,
       children: [
-        for (final (icon, label, value) in stats)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(10),
+        for (var i = 0; i < stats.length; i++)
+          AnimatedEntrance(
+            index: i,
+            child: PremiumCard(
+              padding: const EdgeInsets.all(12),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(icon,
-                      color: Theme.of(context).colorScheme.primary),
-                  const SizedBox(height: 6),
-                  Text('$value',
+                  GradientIconTile(icon: stats[i].$1, size: 38),
+                  const SizedBox(height: 8),
+                  Text('${stats[i].$3}',
                       style: const TextStyle(
-                          fontSize: 20, fontWeight: FontWeight.w700)),
-                  Text(label,
+                          fontFamily: 'Sora',
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700)),
+                  Text(stats[i].$2,
                       style: const TextStyle(fontSize: 11, color: Colors.grey),
                       textAlign: TextAlign.center),
                 ],

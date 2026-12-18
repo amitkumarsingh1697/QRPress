@@ -12,6 +12,7 @@ import '../services/file_io.dart';
 import '../services/qr_payload_service.dart';
 import '../services/saas_store.dart';
 import '../services/template_service.dart';
+import '../widgets/design_widgets.dart';
 import '../widgets/print_options_sheet.dart';
 import '../widgets/qr_preview_widget.dart';
 import '../widgets/upgrade_dialog.dart';
@@ -448,10 +449,12 @@ class _CreateQrScreenState extends State<CreateQrScreen> {
           ),
           const SizedBox(height: 20),
           Center(
-            child: Card(
-              elevation: 3,
-              clipBehavior: Clip.antiAlias,
-              child: QrPreviewCard(
+            child: FloatAnimation(
+              child: TiltCard(
+                child: PremiumCard(
+                  gradientBorder: true,
+                  padding: EdgeInsets.zero,
+                  child: QrPreviewCard(
                 outerKey: _outerKey,
                 innerKey: _innerKey,
                 payload: payload,
@@ -462,6 +465,8 @@ class _CreateQrScreenState extends State<CreateQrScreen> {
                 qrSize: 260,
                 logoImage:
                     _logoBytes == null ? null : MemoryImage(_logoBytes!),
+                  ),
+                ),
               ),
             ),
           ),
@@ -592,13 +597,10 @@ class _CreateQrScreenState extends State<CreateQrScreen> {
             ],
           ),
           const SizedBox(height: 16),
-          FilledButton.icon(
+          GradientButton(
+            label: 'Print QR code',
+            icon: Icons.print,
             onPressed: _onPrint,
-            icon: const Icon(Icons.print),
-            label: const Text('Print QR code'),
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-            ),
           ),
           const SizedBox(height: 10),
           Row(

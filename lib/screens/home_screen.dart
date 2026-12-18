@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../models/qr_models.dart';
 import '../services/saas_store.dart';
 import '../services/storage_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/design_widgets.dart';
 import 'batch_screen.dart';
 import 'create_qr_screen.dart';
 import 'dashboard_screen.dart';
@@ -100,28 +102,37 @@ class _HomeScreenState extends State<HomeScreen> {
     final ws = _store.isLoaded ? _store.activeWorkspace : null;
     return Scaffold(
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('QRPress'),
-            if (ws != null)
-              Text(
-                '${ws.name} · ${ws.plan.label}',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.normal),
-              ),
-          ],
+        title: QrPressWordmark(
+          logoSize: 36,
+          subtitle: ws == null ? null : '${ws.name} · ${ws.plan.label} plan',
         ),
         actions: [
-          IconButton(
-            tooltip: 'Switch workspace',
-            icon: const Icon(Icons.swap_horiz),
-            onPressed: () => showWorkspaceSwitcher(context),
+          Padding(
+            padding: const EdgeInsets.only(right: AppSpacing.sm),
+            child: IconButton(
+              tooltip: 'Switch workspace',
+              icon: const Icon(Icons.swap_horiz),
+              onPressed: () => showWorkspaceSwitcher(context),
+            ),
           ),
         ],
       ),
-      body: IndexedStack(
-        index: _index,
-        children: [
+      body: MeshBackground(
+        child: TweenAnimationBuilder<double>(
+          key: ValueKey(_index),
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 380),
+          curve: Curves.easeOutCubic,
+          builder: (context, t, child) => Opacity(
+            opacity: t.clamp(0.0, 1.0),
+            child: Transform.translate(
+              offset: Offset(0, (1 - t) * 14),
+              child: child,
+            ),
+          ),
+          child: IndexedStack(
+            index: _index,
+            children: [
           CreateQrScreen(
             onSaveEntry: _saveEntry,
             reloadNotifier: _reloadNotifier,
@@ -140,9 +151,21 @@ class _HomeScreenState extends State<HomeScreen> {
             key: ValueKey(ws?.id ?? 'loading'),
             workspaceEntries: _activeEntries,
           ),
-        ],
+            ],
+          ),
+        ),
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.ink.withValues(alpha: 0.10),
+              blurRadius: 22,
+              offset: const Offset(0, -6),
+            ),
+          ],
+        ),
+        child: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: const [
@@ -171,7 +194,8 @@ class _HomeScreenState extends State<HomeScreen> {
             selectedIcon: Icon(Icons.business),
             label: 'Workspace',
           ),
-        ],
+          ],
+        ),
       ),
     );
   }
