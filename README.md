@@ -35,7 +35,7 @@ See [`docs/SAAS_ARCHITECTURE.md`](docs/SAAS_ARCHITECTURE.md) and
 | Area | Highlights |
 | --- | --- |
 | **Create** | 7 content types (Text, Web link, Wi-Fi, Contact/vCard, Phone, SMS, Email) encoded in the standard formats every phone camera understands |
-| **Customise** | Live preview · caption under the code · foreground/background colours (with low-contrast warning) · error-correction L/M/Q/H · centre logo embedding (auto-raises correction to H) · 512/1024/2048 px export |
+| **Customise** | Live preview · caption under the code · **rich colour picker** for QR & background (SV square + hue ring, HSV/RGB sliders, hex input, live contrast verdict, recent colours) plus quick presets · error-correction L/M/Q/H · centre logo embedding (auto-raises correction to H) · 512/1024/2048 px export |
 | **Print — any printer** | Native system print dialog (AirPrint, Android print service, USB, Wi-Fi, cloud, Save-as-PDF) · Bluetooth ESC/POS thermal (58/80 mm) · Wi-Fi ESC/POS over TCP port 9100 |
 | **Print layouts** | One large QR, or grid sheets (2×2, 2×3, 3×4, 4×6) with cut guides for labels & handouts; paper sizes A4/A5/Letter/100×150 mm label/80 mm roll |
 | **Export** | Save PNG to the photo gallery, share via the system share sheet |
@@ -49,6 +49,7 @@ See [`docs/SAAS_ARCHITECTURE.md`](docs/SAAS_ARCHITECTURE.md) and
 | **API & webhooks (Team)** | `qp_live_…` API keys, webhook URL + test events for POS/ERP automation |
 | **Printers tab** | Bluetooth scanning, remembered printer, Wi-Fi printer setup, one-tap test pages |
 | **UX** | Material 3, light + dark themes, works offline, no account needed |
+| **Premium 3D-motion UI** | Custom QRPress logo & app icons · Midnight Ink/Iris/Azure/Coral palette · bundled Sora + Inter type · mesh-gradient & dot-grid textures · layered glassy cards · QR card that tilts in 3D toward your pointer (and floats) · gradient CTAs · animated tab/dashboard transitions |
 
 ## 🖼️ Screenshots
 
@@ -61,6 +62,11 @@ See [`docs/SAAS_ARCHITECTURE.md`](docs/SAAS_ARCHITECTURE.md) and
 | --- | --- | --- |
 | ![Batch](docs/screenshots/04-batch-labels.png) | ![Insights](docs/screenshots/05-insights.png) | ![Workspace](docs/screenshots/06-workspace.png) |
 | Paste a catalogue → hundreds of labels in one print job. | Plan usage + real print/create analytics per workspace. | Workspaces, brand, roles, subscriptions, API keys. |
+
+<p align="center">
+  <img src="docs/screenshots/07-color-picker.png" width="620" alt="Rich colour picker with SV square, hue ring, sliders and hex input">
+</p>
+<p align="center"><i>Rich colour picker — pick any colour for QR or background, with live contrast checking so codes always scan.</i></p>
 
 ## 🖨️ Supported printers
 
@@ -116,6 +122,28 @@ Release notes:
   Play Store uploads (the template currently signs with the debug key).
 - **iOS:** set your Team ID/signing in Xcode (`ios/Runner.xcworkspace`).
   AirPrint requires a physical device.
+
+---
+
+## 🌐 Deploy anywhere — Vercel (web) + Supabase (backend)
+
+QRPress ships with one-click Vercel config (`vercel.json` +
+`tool/vercel-build.sh`, which installs Flutter in the build and produces
+`build/web`) and a deploy-ready Supabase backend (`backend/`).
+
+1. **Vercel:** import this repo at [vercel.com/new](https://vercel.com/new)
+   → framework *Other*, root `./` → Deploy. Every push to `main`
+   auto-deploys. (First build takes ~5 min while Flutter downloads.)
+2. **Supabase:** create a project → paste
+   [`backend/supabase/schema.sql`](backend/supabase/schema.sql) into the
+   SQL editor → enable Auth (Email OTP/Google) → create the private
+   `org-assets` storage bucket → copy Project URL + anon key.
+3. **Connect:** add `SUPABASE_URL` / `SUPABASE_ANON_KEY` as Vercel env
+   vars and redeploy (the build script forwards them via `--dart-define`).
+
+Full step-by-step (env vars, custom domain, troubleshooting, and the
+auth/sync integration checklist): **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** ·
+Backend details: [`backend/README.md`](backend/README.md).
 
 ---
 
@@ -229,6 +257,9 @@ lib/
   widgets/
     qr_preview_widget.dart       Live preview with nested capture boundaries, thumbnails
     print_options_sheet.dart     Print sheet: System / Bluetooth / Wi-Fi destinations
+    rich_color_picker.dart       HSV square + hue ring + RGB/hex picker with contrast verdict
+    design_widgets.dart          Logo, mesh/texture background, premium cards, 3D tilt/float, gradient buttons
+  theme/app_theme.dart           Design system: palette, Sora/Inter type scale, component themes
     upgrade_dialog.dart          Paywall + demo-checkout dialogs (Stripe seam)
   screens/
     home_screen.dart             Tab shell (Create · Batch · History · Insights · Workspace) + workspace switcher
