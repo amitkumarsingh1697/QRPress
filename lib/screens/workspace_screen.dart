@@ -6,7 +6,10 @@ import 'package:share_plus/share_plus.dart';
 
 import '../models/qr_models.dart';
 import '../models/saas_models.dart';
+import '../services/auth_service.dart';
 import '../services/saas_store.dart';
+import '../theme/app_theme.dart';
+import '../widgets/design_widgets.dart';
 import '../widgets/upgrade_dialog.dart';
 import 'printers_screen.dart';
 
@@ -148,6 +151,7 @@ class WorkspaceScreen extends StatefulWidget {
 
 class _WorkspaceScreenState extends State<WorkspaceScreen> {
   final _store = SaaSStore.instance;
+  final _auth = AuthService.instance;
 
   late final TextEditingController _nameCtrl;
   late final TextEditingController _brandNameCtrl;
@@ -200,6 +204,75 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            ListenableBuilder(
+              listenable: _auth,
+              builder: (context, _) {
+                final user = _auth.currentUser;
+                if (user == null) return const SizedBox.shrink();
+                return PremiumCard(
+                  gradientBorder: true,
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      GradientIconTile(
+                        icon: user.isAdmin
+                            ? Icons.admin_panel_settings_outlined
+                            : Icons.person_outline,
+                        gradient: user.isAdmin
+                            ? AppColors.accentGradient
+                            : AppColors.primaryGradient,
+                        size: 48,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(user.displayName,
+                                style: const TextStyle(
+                                    fontSize: 16, fontWeight: FontWeight.w700)),
+                            Text(
+                              user.email.isNotEmpty
+                                  ? user.email
+                                  : (user.username ?? ''),
+                              style: const TextStyle(color: Colors.grey),
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              children: [
+                                if (user.isAdmin)
+                                  const Chip(
+                                    visualDensity: VisualDensity.compact,
+                                    label: Text('ADMIN',
+                                        style: TextStyle(fontSize: 10)),
+                                  ),
+                                Chip(
+                                  visualDensity: VisualDensity.compact,
+                                  label: Text(
+                                      '${_store.activePlan.label} plan'),
+                                ),
+                                Chip(
+                                  visualDensity: VisualDensity.compact,
+                                  label: Text(_auth.isSupabaseMode
+                                      ? 'Supabase'
+                                      : 'Local account'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => _auth.logout(),
+                        icon: const Icon(Icons.logout, size: 18),
+                        label: const Text('Sign out'),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
             _sectionTitle('Workspace'),
             Card(
               child: Padding(

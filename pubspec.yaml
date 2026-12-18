@@ -12,6 +12,11 @@ dependencies:
   flutter:
     sdk: flutter
 
+  # Auth & cloud sync (Supabase when SUPABASE_URL/ANON_KEY dart-defines are
+  # set; otherwise the app runs in local-first mode with on-device accounts)
+  supabase_flutter: ^2.10.0
+  crypto: ^3.0.5
+
   # QR rendering (with embedded logo + colours + error correction)
   qr_flutter: ^4.1.0
 

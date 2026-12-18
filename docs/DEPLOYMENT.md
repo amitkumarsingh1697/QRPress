@@ -97,24 +97,33 @@ flutter run -d chrome \
   --dart-define=SUPABASE_ANON_KEY=<anon-key>
 ```
 
-**Integration build (next dev step — ask me to implement it):**
+**Integration status (implemented in the app):**
 
-1. Add `supabase_flutter`; initialise in `main()` from the dart-defines
-   (absent values → keep today's local-first mode, so nothing breaks).
-2. Auth screens (email OTP + Google) → on first sign-in create
-   `profiles` + personal `organizations` + owner `memberships` rows.
-3. Sync: upload local workspaces/assets/usage events (the JSON export
-   shape matches the tables 1:1); subscribe to plan changes from
-   `subscriptions` via Realtime.
-4. Logo uploads → Storage bucket `org-assets/<org_id>/…`.
-5. Billing: Stripe-hosted Checkout from the existing upgrade dialog +
-   a Supabase Edge Function webhook that upserts `subscriptions` /
-   `organizations.plan` (service role). Future India option: Razorpay
-   behind the same seam.
-
-Until that step lands, the Vercel URL gives you the complete local-first
-product (workspaces, plans demo, batch, printing) usable from anywhere —
-data persists per-browser; the backend schema is live and ready to sync.
+1. ✅ `supabase_flutter` initialised from the dart-defines in
+   `AuthService` (absent values → local-first mode with on-device
+   accounts, so nothing breaks — try `admin` / `qrpress-admin` locally;
+   override via `ADMIN_USERNAME`/`ADMIN_PASSWORD`).
+2. ✅ Premium login/sign-up gate (`lib/screens/login_screen.dart`):
+   email + password via Supabase Auth; the `handle_new_user` DB trigger
+   creates profile + personal workspace + owner membership on sign-up.
+3. ✅ Cloud push sync (`SyncService`): QR assets + usage events upsert
+   with deterministic UUIDs after sign-in and on save; cloud
+   organisations are adopted into the local store. (Asset *pull* /
+   conflict resolution and Storage logo uploads are the remaining
+   sync pieces.)
+4. ✅ Admin console (Admin tab, admins only): all users, Free vs Paid,
+   plan distribution, workspaces, assets/prints, signups (7d) and
+   recent activity; per-user plan changes. To create YOUR admin in
+   Supabase mode: Authentication → Users → Add user (your email +
+   password, auto-confirm on) → Table Editor → `profiles` → set
+   `is_admin = true` for that row → also add the email to the
+   `ADMIN_EMAIL` env var in Vercel and redeploy. (On an existing
+   project apply
+   `backend/supabase/migrations/20261219_admin_auth.sql`.)
+5. ⏳ Billing (next): Stripe-hosted Checkout from the existing upgrade
+   dialog + a Supabase Edge Function webhook that upserts
+   `subscriptions` / `organizations.plan` (service role). Future India
+   option: Razorpay behind the same seam.
 
 ## Part D — Day-2 operations
 

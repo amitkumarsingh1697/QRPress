@@ -55,7 +55,12 @@ create table public.organizations (
 create table public.profiles (
   id           uuid primary key references auth.users (id) on delete cascade,
   display_name text,
+  email        text,
   avatar_url   text,
+  -- Set from the Supabase dashboard (Table Editor). Admins get the
+  -- admin_* RLS policies below. Never derive this from user metadata.
+  is_admin     boolean not null default false,
+  last_seen_at timestamptz,
   created_at   timestamptz not null default now()
 );
 
@@ -170,6 +175,55 @@ create table public.subscriptions (
 );
 
 -- -------------------------------------------------------------------------- --
+-- Signup provisioning + admin helper
+-- -------------------------------------------------------------------------- --
+
+-- Runs as the table owner; checks the caller's own profile row.
+create or replace function public.is_admin()
+returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.profiles p
+    where p.id = auth.uid() and p.is_admin
+  );
+$$;
+
+-- On signup: create profile + personal workspace + owner membership.
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  new_org uuid;
+begin
+  insert into public.profiles (id, display_name, email)
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data ->> 'display_name',
+             split_part(coalesce(new.email, 'user'), '@', 1)),
+    new.email
+  )
+  on conflict (id) do nothing;
+
+  insert into public.organizations (name, industry, plan)
+  values ('My Store', 'Retail', 'free')
+  returning id into new_org;
+
+  insert into public.memberships (org_id, user_id, role)
+  values (new_org, new.id, 'owner');
+  insert into public.brand_profiles (org_id) values (new_org)
+  on conflict (org_id) do nothing;
+  insert into public.subscriptions (org_id, plan, status)
+  values (new_org, 'free', 'active')
+  on conflict (org_id) do nothing;
+  return new;
+end;
+$$;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- -------------------------------------------------------------------------- --
 -- updated_at triggers
 -- -------------------------------------------------------------------------- --
 
@@ -270,6 +324,37 @@ create policy webhooks_admin on public.webhook_endpoints
 -- (Stripe webhook), so no insert/update policy for authenticated clients.
 create policy subscription_read on public.subscriptions
   for select using (public.is_org_member(org_id));
+
+-- Admin console: admins (profiles.is_admin) can read/update across tenants.
+-- No admin policies on api_keys / webhook_endpoints (secrets stay put).
+create policy admin_read_profiles on public.profiles
+  for select to authenticated using (public.is_admin());
+create policy admin_update_profiles on public.profiles
+  for update to authenticated using (public.is_admin())
+  with check (public.is_admin());
+create policy admin_read_organizations on public.organizations
+  for select to authenticated using (public.is_admin());
+create policy admin_update_organizations on public.organizations
+  for update to authenticated using (public.is_admin())
+  with check (public.is_admin());
+create policy admin_read_memberships on public.memberships
+  for select to authenticated using (public.is_admin());
+create policy admin_read_assets on public.qr_assets
+  for select to authenticated using (public.is_admin());
+create policy admin_read_jobs on public.print_jobs
+  for select to authenticated using (public.is_admin());
+create policy admin_read_usage on public.usage_events
+  for select to authenticated using (public.is_admin());
+create policy admin_read_subscriptions on public.subscriptions
+  for select to authenticated using (public.is_admin());
+create policy admin_read_brands on public.brand_profiles
+  for select to authenticated using (public.is_admin());
+
+-- Data API access (newer Supabase projects don't auto-expose tables).
+-- RLS above still decides which rows each role can touch.
+grant select, insert, update, delete on all tables in schema public
+  to authenticated;
+grant select on public.qr_templates to anon;
 
 -- -------------------------------------------------------------------------- --
 -- Monthly creation counter (plan enforcement helper)

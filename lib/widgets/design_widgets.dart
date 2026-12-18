@@ -243,7 +243,12 @@ class PremiumCard extends StatelessWidget {
                 ? null
                 : Border.all(color: scheme.outline.withValues(alpha: 0.5)),
           ),
-          child: ClipRRect(borderRadius: innerRadius, child: child),
+          // 2px left inset: Sora's 'W' has a negative side bearing that
+          // would otherwise clip against the card edge.
+          child: Padding(
+            padding: const EdgeInsets.only(left: 2),
+            child: ClipRRect(borderRadius: innerRadius, child: child),
+          ),
         ),
       ),
     );

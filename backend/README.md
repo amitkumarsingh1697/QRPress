@@ -10,7 +10,13 @@ workspaces safely.
 
 | File | Purpose |
 | --- | --- |
-| [`supabase/schema.sql`](supabase/schema.sql) | Organisations, profiles, memberships (roles), brand profiles, QR assets, templates, print jobs, usage events, hashed API keys, webhooks, subscriptions + RLS policies + plan-enforcement helper |
+| [`supabase/schema.sql`](supabase/schema.sql) | Organisations, profiles (incl. `is_admin`), memberships (roles), brand profiles, QR assets, templates, print jobs, usage events, hashed API keys, webhooks, subscriptions + RLS policies + plan-enforcement helper |
+| [`supabase/migrations/20261219_admin_auth.sql`](supabase/migrations/20261219_admin_auth.sql) | For existing projects: admin flag, signup trigger (profile + workspace + membership), admin RLS policies, Data-API grants |
+
+The signup trigger (`handle_new_user`) auto-provisions a profile and a
+personal workspace for every new auth user. Make yourself admin by
+setting `profiles.is_admin = true` for your row in the Table Editor
+(and add your email to the app's `ADMIN_EMAIL` env var).
 
 The Dart models in `lib/models/saas_models.dart` mirror these tables 1:1,
 and the on-device JSON export (`Workspace → Export backup`) matches the

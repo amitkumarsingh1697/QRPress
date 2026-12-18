@@ -47,6 +47,8 @@ See [`docs/SAAS_ARCHITECTURE.md`](docs/SAAS_ARCHITECTURE.md) and
 | **Insights dashboard** | Real usage analytics from in-app events: creations this month vs plan, prints/shares/saves/batches, codes by type, recent activity, CSV export (Pro+) |
 | **Team & roles** | Owner/admin/designer/printer/viewer members with seat limits and email invites |
 | **API & webhooks (Team)** | `qp_live_…` API keys, webhook URL + test events for POS/ERP automation |
+| **Login & accounts** | Premium login/sign-up gate — Supabase Auth (email + password) when configured, on-device accounts otherwise; admins get all features unlocked |
+| **Admin console** | Admins only: every user, Free vs Paid counts, plan distribution, workspaces, QR/print totals, new signups (7d), recent activity — plus per-user plan/admin/delete actions |
 | **Printers tab** | Bluetooth scanning, remembered printer, Wi-Fi printer setup, one-tap test pages |
 | **UX** | Material 3, light + dark themes, works offline, no account needed |
 | **Premium 3D-motion UI** | Custom QRPress logo & app icons · Midnight Ink/Iris/Azure/Coral palette · bundled Sora + Inter type · mesh-gradient & dot-grid textures · layered glassy cards · QR card that tilts in 3D toward your pointer (and floats) · gradient CTAs · animated tab/dashboard transitions |
@@ -67,6 +69,16 @@ See [`docs/SAAS_ARCHITECTURE.md`](docs/SAAS_ARCHITECTURE.md) and
   <img src="docs/screenshots/07-color-picker.png" width="620" alt="Rich colour picker with SV square, hue ring, sliders and hex input">
 </p>
 <p align="center"><i>Rich colour picker — pick any colour for QR or background, with live contrast checking so codes always scan.</i></p>
+
+<p align="center">
+  <img src="docs/screenshots/08-login.png" width="620" alt="QRPress login screen">
+</p>
+<p align="center"><i>Login gate — Supabase Auth in production, on-device accounts for the local demo (seeded admin included).</i></p>
+
+<p align="center">
+  <img src="docs/screenshots/09-admin.png" width="860" alt="Admin console with user, plan and usage statistics">
+</p>
+<p align="center"><i>Admin console — users, Free vs Paid, assets, prints and activity across every workspace.</i></p>
 
 ## 🖨️ Supported printers
 
@@ -251,6 +263,9 @@ lib/
     batch_service.dart           Catalogue-line parser + label-sheet chunking
     template_service.dart        Retail-first template library (tier-gated)
     saas_store.dart              Local-first SaaS store: workspaces/plans/team/brand/API keys/usage events
+    auth_service.dart            Supabase Auth + on-device accounts, seeded local admin, plan application
+    sync_service.dart            Idempotent cloud push (assets/events) + admin queries (Supabase mode)
+    app_config.dart              --dart-define config: Supabase keys, admin allowlist, local admin defaults
     tcp_print(+_io/_stub).dart   Conditional raw-socket printing (native only)
     file_io(+_io/_stub).dart     Conditional file/gallery helpers (native vs web)
     storage_service.dart         History + last-used printer (SharedPreferences)
@@ -269,10 +284,12 @@ lib/
     dashboard_screen.dart        Usage meters, analytics, CSV export
     workspace_screen.dart        Profile/brand, team invites, plans, API keys/webhooks, backup export
     printers_screen.dart         Printer discovery/setup + test pages
+    login_screen.dart            Premium sign-in / create-account gate
+    admin_screen.dart            Admin console: users, plans, workspaces, activity (admins only)
 android/  ios/  web/             Platform projects (permissions pre-configured)
 backend/supabase/schema.sql      Multi-tenant Postgres + RLS (deploy-ready SaaS backend)
 docs/                            SAAS_ARCHITECTURE.md · PRICING.md · screenshots/
-test/                            Payload, ESC/POS, batch, plans & SaaS-store tests (25 tests)
+test/                            Payload, ESC/POS, batch, plans, SaaS-store & auth tests (29 tests)
 ```
 
 ### How printing works
@@ -293,7 +310,7 @@ test/                            Payload, ESC/POS, batch, plans & SaaS-store tes
 
 ```bash
 flutter analyze     # static checks
-flutter test        # 25 unit tests (payloads, ESC/POS, batch parser, plans/store)
+flutter test        # 29 unit tests (payloads, ESC/POS, batch, plans/store, auth)
 flutter run -d chrome   # quick web preview while developing UI
 ```
 

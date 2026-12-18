@@ -190,6 +190,34 @@ class SaaSStore extends ChangeNotifier {
     return ws;
   }
 
+  List<AnalyticsEvent> get allEvents => List.unmodifiable(_events);
+
+  /// Merge cloud organisations (Supabase mode) into the local store.
+  /// Cloud rows win on name/industry/plan; local-only workspaces are kept.
+  void adoptCloudWorkspaces(List<Workspace> cloud) {
+    if (cloud.isEmpty) return;
+    for (final c in cloud) {
+      final idx = _workspaces.indexWhere((w) => w.id == c.id);
+      if (idx >= 0) {
+        _workspaces[idx] = c;
+      } else {
+        _workspaces.add(c);
+        _members.putIfAbsent(c.id, () => [
+              TeamMember(
+                id: 'you',
+                name: 'You',
+                email: 'you@yourbusiness.com',
+                role: WorkspaceRole.owner,
+              ),
+            ]);
+      }
+    }
+    if (!_workspaces.any((w) => w.id == _activeId)) {
+      _activeId = _workspaces.first.id;
+    }
+    _save();
+  }
+
   void switchWorkspace(String id) {
     if (!_workspaces.any((w) => w.id == id)) return;
     _activeId = id;

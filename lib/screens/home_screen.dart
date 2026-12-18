@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../models/qr_models.dart';
 import '../services/saas_store.dart';
+import '../services/auth_service.dart';
 import '../services/storage_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/design_widgets.dart';
+import 'admin_screen.dart';
 import 'batch_screen.dart';
 import 'create_qr_screen.dart';
 import 'dashboard_screen.dart';
@@ -50,6 +52,10 @@ class _HomeScreenState extends State<HomeScreen> {
   List<QrEntry> get _activeEntries => _history
       .where((e) => e.workspaceId == _store.activeWorkspace.id)
       .toList();
+
+  bool get _isAdmin => AuthService.instance.currentUser?.isAdmin ?? false;
+  int get _adminIndex => 4;
+  int get _workspaceIndex => _isAdmin ? 5 : 4;
 
   bool _sameAsset(QrEntry a, QrEntry b) =>
       a.workspaceId == b.workspaceId &&
@@ -107,14 +113,23 @@ class _HomeScreenState extends State<HomeScreen> {
           subtitle: ws == null ? null : '${ws.name} · ${ws.plan.label} plan',
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.sm),
-            child: IconButton(
-              tooltip: 'Switch workspace',
-              icon: const Icon(Icons.swap_horiz),
-              onPressed: () => showWorkspaceSwitcher(context),
+          if (_isAdmin)
+            IconButton(
+              tooltip: 'Admin console',
+              icon: const Icon(Icons.admin_panel_settings_outlined),
+              onPressed: () => setState(() => _index = _adminIndex),
             ),
+          IconButton(
+            tooltip: 'Switch workspace',
+            icon: const Icon(Icons.swap_horiz),
+            onPressed: () => showWorkspaceSwitcher(context),
           ),
+          IconButton(
+            tooltip: 'Sign out',
+            icon: const Icon(Icons.logout),
+            onPressed: () => AuthService.instance.logout(),
+          ),
+          const SizedBox(width: AppSpacing.xs),
         ],
       ),
       body: MeshBackground(
@@ -145,8 +160,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           DashboardScreen(
             workspaceEntries: _activeEntries,
-            onOpenWorkspace: () => setState(() => _index = 4),
+            onOpenWorkspace: () => setState(() => _index = _workspaceIndex),
           ),
+          if (_isAdmin) AdminScreen(allEntries: _history),
           WorkspaceScreen(
             key: ValueKey(ws?.id ?? 'loading'),
             workspaceEntries: _activeEntries,
@@ -168,7 +184,7 @@ class _HomeScreenState extends State<HomeScreen> {
         child: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: const [
+        destinations: [
           NavigationDestination(
             icon: Icon(Icons.qr_code_2_outlined),
             selectedIcon: Icon(Icons.qr_code_2),
@@ -189,7 +205,13 @@ class _HomeScreenState extends State<HomeScreen> {
             selectedIcon: Icon(Icons.dashboard),
             label: 'Insights',
           ),
-          NavigationDestination(
+          if (_isAdmin)
+            const NavigationDestination(
+              icon: Icon(Icons.admin_panel_settings_outlined),
+              selectedIcon: Icon(Icons.admin_panel_settings),
+              label: 'Admin',
+            ),
+          const NavigationDestination(
             icon: Icon(Icons.business_outlined),
             selectedIcon: Icon(Icons.business),
             label: 'Workspace',

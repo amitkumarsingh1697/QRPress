@@ -29,6 +29,7 @@ flutter config --no-analytics >/dev/null 2>&1 || true
 flutter pub get
 flutter build web --release \
   --dart-define=SUPABASE_URL="${SUPABASE_URL:-}" \
-  --dart-define=SUPABASE_ANON_KEY="${SUPABASE_ANON_KEY:-}"
+  --dart-define=SUPABASE_ANON_KEY="${SUPABASE_ANON_KEY:-}" \
+  --dart-define=ADMIN_EMAIL="${ADMIN_EMAIL:-}"
 
 echo "QRPress web build ready in build/web"
