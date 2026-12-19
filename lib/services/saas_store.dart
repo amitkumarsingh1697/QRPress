@@ -214,6 +214,11 @@ class SaaSStore extends ChangeNotifier {
     }
     if (!_workspaces.any((w) => w.id == _activeId)) {
       _activeId = _workspaces.first.id;
+    } else if (_activeId == personalWorkspaceId &&
+        cloud.any((c) => c.id != personalWorkspaceId)) {
+      // Fresh device / first cloud login: land in the cloud workspace
+      // (the seeded local "personal" workspace stays in the switcher).
+      _activeId = cloud.firstWhere((c) => c.id != personalWorkspaceId).id;
     }
     _save();
   }

@@ -21,3 +21,5 @@ ios/Flutter/Flutter.podspec
 # Logs & misc
 *.log
 .DS_Store
+.vercel
+.env*

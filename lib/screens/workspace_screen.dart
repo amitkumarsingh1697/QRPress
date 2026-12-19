@@ -169,6 +169,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   late final TextEditingController _apiLabelCtrl;
 
   String _industry = 'Retail';
+  bool _showAdmin = false;
   WorkspaceRole _inviteRole = WorkspaceRole.designer;
   int _brandPrimary = 0xFF0F766E;
   int _brandFg = 0xFF000000;
@@ -209,6 +210,15 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       builder: (context, _) {
         final ws = _store.activeWorkspace;
         final limits = ws.limits;
+        // Inline (not a pushed route): keeps the console in the same
+        // MediaQuery subtree as the tabs and avoids route-transition
+        // text-rendering glitches seen on Flutter web.
+        if (_showAdmin) {
+          return AdminScreen(
+            allEntries: widget.allEntries ?? widget.workspaceEntries,
+            onBack: () => setState(() => _showAdmin = false),
+          );
+        }
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -306,14 +316,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                       subtitle: const Text(
                           'Users, Free vs Paid plans, workspaces & activity · Administrators only'),
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => AdminScreen(
-                            allEntries:
-                                widget.allEntries ?? widget.workspaceEntries,
-                          ),
-                        ),
-                      ),
+                      onTap: () => setState(() => _showAdmin = true),
                     ),
                   ),
                 );

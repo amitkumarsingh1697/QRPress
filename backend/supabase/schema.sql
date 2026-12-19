@@ -20,23 +20,9 @@ begin
 end;
 $$;
 
--- SECURITY DEFINER so policies on memberships itself don't recurse.
-create or replace function public.is_org_member(org uuid)
-returns boolean
-language sql stable security definer set search_path = public as $$
-  select exists (
-    select 1 from public.memberships m
-    where m.org_id = org and m.user_id = auth.uid()
-  );
-$$;
-
-create or replace function public.org_role(org uuid)
-returns text
-language sql stable security definer set search_path = public as $$
-  select m.role from public.memberships m
-  where m.org_id = org and m.user_id = auth.uid()
-  limit 1;
-$$;
+-- NOTE: is_org_member() / org_role() / is_admin() are defined AFTER the
+-- tables below (Postgres validates SQL function bodies at creation time,
+-- so public.memberships / public.profiles must exist first).
 
 -- -------------------------------------------------------------------------- --
 -- Core tenant tables
@@ -77,9 +63,10 @@ create table public.brand_profiles (
   org_id           uuid primary key references public.organizations (id) on delete cascade,
   brand_name       text not null default '',
   website          text not null default '',
-  primary_color    integer not null default 2654206,   -- 0xFF0F766E & 0xFFFFFF-ish ARGB
-  foreground_color integer not null default 4278190080, -- 0xFF000000
-  background_color integer not null default 4294967295, -- 0xFFFFFFFF
+  -- ARGB32 values (alpha in the top byte) exceed signed int4 — use bigint.
+  primary_color    bigint not null default 4278222254, -- 0xFF0F766E
+  foreground_color bigint not null default 4278190080, -- 0xFF000000
+  background_color bigint not null default 4294967295, -- 0xFFFFFFFF
   updated_at       timestamptz not null default now()
 );
 
@@ -95,8 +82,8 @@ create table public.qr_assets (
   payload          text not null,
   caption          text not null default '',
   fields           jsonb not null default '{}'::jsonb,
-  foreground_color integer not null default 4278190080,
-  background_color integer not null default 4294967295,
+  foreground_color bigint not null default 4278190080, -- ARGB32 (see brand_profiles)
+  background_color bigint not null default 4294967295,
   error_level      text not null default 'm' check (error_level in ('l','m','q','h')),
   template_id      text,
   logo_path        text,                    -- Supabase Storage object path (org-scoped bucket)
@@ -177,6 +164,24 @@ create table public.subscriptions (
 -- -------------------------------------------------------------------------- --
 -- Signup provisioning + admin helper
 -- -------------------------------------------------------------------------- --
+
+-- SECURITY DEFINER so policies on memberships itself don't recurse.
+create or replace function public.is_org_member(org uuid)
+returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.memberships m
+    where m.org_id = org and m.user_id = auth.uid()
+  );
+$$;
+
+create or replace function public.org_role(org uuid)
+returns text
+language sql stable security definer set search_path = public as $$
+  select m.role from public.memberships m
+  where m.org_id = org and m.user_id = auth.uid()
+  limit 1;
+$$;
 
 -- Runs as the table owner; checks the caller's own profile row.
 create or replace function public.is_admin()

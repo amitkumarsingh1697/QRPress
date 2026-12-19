@@ -16,9 +16,13 @@ import '../widgets/design_widgets.dart';
 /// * Supabase mode: live tables via the `is_admin()` RLS policies —
 ///   the admin can read/update across all tenants; regular users cannot.
 class AdminScreen extends StatefulWidget {
-  const AdminScreen({super.key, required this.allEntries});
+  const AdminScreen({super.key, required this.allEntries, this.onBack});
 
   final List<QrEntry> allEntries;
+
+  /// When embedded inline (Workspace → Admin console) instead of pushed
+  /// as a route, shows a back button that returns to the workspace.
+  final VoidCallback? onBack;
 
   @override
   State<AdminScreen> createState() => _AdminScreenState();
@@ -169,6 +173,12 @@ class _AdminScreenState extends State<AdminScreen> {
               gradientBorder: true,
               child: Row(
                 children: [
+                  if (widget.onBack != null)
+                    IconButton(
+                      tooltip: 'Back to workspace',
+                      icon: const Icon(Icons.arrow_back),
+                      onPressed: widget.onBack,
+                    ),
                   const GradientIconTile(
                     icon: Icons.admin_panel_settings_outlined,
                     gradient: AppColors.accentGradient,
@@ -186,7 +196,8 @@ class _AdminScreenState extends State<AdminScreen> {
                                 fontWeight: FontWeight.w700)),
                         Text(
                           '${_auth.currentUser?.displayName ?? ''} · ${_auth.currentUser?.email ?? _auth.currentUser?.username ?? ''}',
-                          style: const TextStyle(color: Colors.grey),
+                          style: const TextStyle(
+                              color: Colors.grey, fontSize: 13.5),
                         ),
                         Text(
                           _supabase
@@ -318,7 +329,11 @@ class _AdminScreenState extends State<AdminScreen> {
               padding: const EdgeInsets.only(bottom: 12),
               child: Row(
                 children: [
-                  SizedBox(width: 64, child: Text(tier.label)),
+                  SizedBox(
+                      width: 64,
+                      child: Text(tier.label,
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w600))),
                   Expanded(
                     child: TweenAnimationBuilder<double>(
                       tween: Tween(
