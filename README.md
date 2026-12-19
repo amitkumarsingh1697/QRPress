@@ -9,6 +9,9 @@
 ![Web preview](https://img.shields.io/badge/Web-preview%20included-0F766E)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
+**🌐 Live app:** [https://qrpress-omega.vercel.app](https://qrpress-omega.vercel.app) ·
+**Repository:** [github.com/amitkumarsingh1697/QRPress](https://github.com/amitkumarsingh1697/QRPress)
+
 QRPress is a Flutter app for Android & iOS that creates QR codes in seconds
 — text, links, Wi-Fi, contacts, phone, SMS and email — styles them with
 colours, captions and a centre logo, then prints them on **almost any
@@ -142,6 +145,17 @@ Release notes:
 QRPress ships with one-click Vercel config (`vercel.json` +
 `tool/vercel-build.sh`, which installs Flutter in the build and produces
 `build/web`) and a deploy-ready Supabase backend (`backend/`).
+
+> ✅ **Deployed & live:** production at
+> **[qrpress-omega.vercel.app](https://qrpress-omega.vercel.app)** (Vercel
+> project `qrpress`, auto-deploys on every push to `main`), backed by the
+> Supabase project `qrpress` in **South Asia (Mumbai) · ap-south-1**
+> ([ljzemweyjutishrgsnjg.supabase.co](https://ljzemweyjutishrgsnjg.supabase.co))
+> with schema, RLS, storage bucket and admin policies applied. Vercel env
+> vars `SUPABASE_URL`, `SUPABASE_ANON_KEY` (publishable) and `ADMIN_EMAIL`
+> are configured, so the live app runs in full Supabase Auth mode.
+> To deploy your own instance, follow the steps below (or
+> [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)).
 
 1. **Vercel:** import this repo at [vercel.com/new](https://vercel.com/new)
    → framework *Other*, root `./` → Deploy. Every push to `main`
